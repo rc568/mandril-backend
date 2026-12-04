@@ -67,6 +67,7 @@ export const errorMessages = {
     orderCancelled: 'La orden de compra se encuentra cancelada',
     legacySupplierOrder: 'No se puede realizar esta acción en una orden de compra histórica.',
     receiptExpenseCurrencyRequired: 'Antes de recibir, complete los importes de los gastos en la moneda de la compra.',
+    expenseCurrencyAmountRequired: 'El gasto debe incluir un importe en la moneda de la compra.',
     exchangeRateNotEditable: 'No se puede modificar el tipo de cambio de una compra cancelada o histórica.',
     costsAlreadyPosted: 'Los costos de esta compra ya se utilizaron en inventario y no se pueden modificar.',
     costDataMissing: 'Faltan importes en la moneda de la compra para calcular los costos.',
