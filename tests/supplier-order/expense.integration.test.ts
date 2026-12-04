@@ -7,7 +7,16 @@ import {
 } from '@/modules/supplier-order/schemas/supplier-order-expense.schema';
 import { SupplierOrderService } from '@/modules/supplier-order/supplier-order.service';
 import { SupplierOrderExpenseService } from '@/modules/supplier-order/supplier-order-expense.service';
-import { db, supplierOrderTable, supplierTable, userTable } from '@/shared/db';
+import {
+  db,
+  productTable,
+  productVariantTable,
+  stockMovementTable,
+  supplierOrderProductTable,
+  supplierOrderTable,
+  supplierTable,
+  userTable,
+} from '@/shared/db';
 import { errorMessages } from '@/shared/domain';
 import { assertTestDatabase } from '../support/database';
 import { resetSupplierTestSchema } from './database';
@@ -18,6 +27,8 @@ let userId: string;
 let editorId: string;
 let orderId: string;
 let otherOrderId: string;
+let variantId: number;
+let purchasedLineId: string;
 
 beforeAll(resetSupplierTestSchema);
 beforeEach(async () => {
@@ -51,6 +62,32 @@ beforeEach(async () => {
     .returning();
   orderId = purchases[0].id;
   otherOrderId = purchases[1].id;
+  const [product] = await db.insert(productTable).values({ name: tag, slug: tag, createdBy: userId }).returning();
+  const [variant] = await db
+    .insert(productVariantTable)
+    .values({
+      productId: product.id,
+      code: tag.slice(0, 5),
+      price: '10.000000',
+      purchasePrice: '5.000000',
+      createdBy: userId,
+    })
+    .returning();
+  variantId = variant.id;
+  const [line] = await db
+    .insert(supplierOrderProductTable)
+    .values({
+      supplierOrderId: orderId,
+      productVariantId: variantId,
+      type: 'PURCHASE',
+      quantityOrdered: 2,
+      unitPrice: '5.000000',
+      calculatedUnitCost: '6.000000',
+      calculatedUnitCostPen: '20.000000',
+      createdBy: userId,
+    })
+    .returning();
+  purchasedLineId = line.id;
 });
 
 const create = (changes: Record<string, unknown> = {}) =>
@@ -171,20 +208,98 @@ describe('gastos independientes de compras', () => {
     expect((await orders.getById(orderId)).expenses).toEqual([]);
   });
 
-  it.each(['PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'] as const)(
-    'bloquea todas las escrituras en %s',
+  it.each(['PARTIALLY_RECEIVED', 'RECEIVED'] as const)(
+    'permite crear, editar y eliminar gastos en %s antes del ingreso al inventario',
     async (status) => {
       const expense = await create();
       await db.update(supplierOrderTable).set({ status }).where(eq(supplierOrderTable.id, orderId));
+      const added = await create();
+      const updated = await service.update(orderId, expense.id, { description: 'Cambio' }, editorId);
+      expect(updated.description).toBe('Cambio');
+      expect((await service.delete(orderId, added.id, editorId)).id).toBe(added.id);
+      expect((await orders.getById(orderId)).expenses).toHaveLength(1);
+    },
+  );
+
+  it.each(['PARTIALLY_RECEIVED', 'RECEIVED'] as const)(
+    'exige el importe de la moneda de compra al crear o editar gastos en %s',
+    async (status) => {
+      const expense = await create();
+      await db.update(supplierOrderTable).set({ status }).where(eq(supplierOrderTable.id, orderId));
+
+      await expect(create({ amountUsd: null })).rejects.toMatchObject({
+        statusCode: 409,
+        message: errorMessages.supplierOrder.expenseCurrencyAmountRequired,
+      });
+      await expect(service.update(orderId, expense.id, { amountUsd: null }, editorId)).rejects.toMatchObject({
+        statusCode: 409,
+        message: errorMessages.supplierOrder.expenseCurrencyAmountRequired,
+      });
+    },
+  );
+
+  it('invalida los costos calculados mientras los gastos todavía son editables', async () => {
+    await db.update(supplierOrderTable).set({ status: 'PARTIALLY_RECEIVED' }).where(eq(supplierOrderTable.id, orderId));
+    const expense = await create();
+    expect(
+      await db.query.supplierOrderProductTable.findFirst({ where: eq(supplierOrderProductTable.id, purchasedLineId) }),
+    ).toMatchObject({ calculatedUnitCost: null, calculatedUnitCostPen: null });
+
+    await db
+      .update(supplierOrderProductTable)
+      .set({ calculatedUnitCost: '6.000000', calculatedUnitCostPen: '20.000000' })
+      .where(eq(supplierOrderProductTable.id, purchasedLineId));
+    await service.update(orderId, expense.id, { amountPen: '170.000000' }, editorId);
+    expect(
+      await db.query.supplierOrderProductTable.findFirst({ where: eq(supplierOrderProductTable.id, purchasedLineId) }),
+    ).toMatchObject({ calculatedUnitCost: null, calculatedUnitCostPen: null });
+
+    await db
+      .update(supplierOrderProductTable)
+      .set({ calculatedUnitCost: '6.000000', calculatedUnitCostPen: '20.000000' })
+      .where(eq(supplierOrderProductTable.id, purchasedLineId));
+    await service.delete(orderId, expense.id, editorId);
+    expect(
+      await db.query.supplierOrderProductTable.findFirst({ where: eq(supplierOrderProductTable.id, purchasedLineId) }),
+    ).toMatchObject({ calculatedUnitCost: null, calculatedUnitCostPen: null });
+  });
+
+  it.each(['PARTIALLY_RECEIVED', 'RECEIVED'] as const)(
+    'bloquea crear, editar y eliminar en %s después del primer ingreso al inventario',
+    async (status) => {
+      const expense = await create();
+      await db.update(supplierOrderTable).set({ status }).where(eq(supplierOrderTable.id, orderId));
+      await db.insert(stockMovementTable).values({
+        productVariantId: variantId,
+        type: 'PURCHASE',
+        quantity: 1,
+        purchaseId: orderId,
+        createdBy: userId,
+      });
+
       const before = await orders.getById(orderId);
       await expect(create()).rejects.toMatchObject({ statusCode: 409 });
       await expect(service.update(orderId, expense.id, { description: 'Cambio' }, editorId)).rejects.toMatchObject({
         statusCode: 409,
+        message: errorMessages.supplierOrder.costsAlreadyPosted,
       });
-      await expect(service.delete(orderId, expense.id, editorId)).rejects.toMatchObject({ statusCode: 409 });
+      await expect(service.delete(orderId, expense.id, editorId)).rejects.toMatchObject({
+        statusCode: 409,
+        message: errorMessages.supplierOrder.costsAlreadyPosted,
+      });
       expect(await orders.getById(orderId)).toEqual(before);
     },
   );
+
+  it('continúa bloqueando los gastos en compras canceladas', async () => {
+    const expense = await create();
+    await db.update(supplierOrderTable).set({ status: 'CANCELLED' }).where(eq(supplierOrderTable.id, orderId));
+    await expect(create()).rejects.toMatchObject({ statusCode: 409 });
+    await expect(service.update(orderId, expense.id, { description: 'Cambio' }, editorId)).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    await expect(service.delete(orderId, expense.id, editorId)).rejects.toMatchObject({ statusCode: 409 });
+  });
 
   it('rechaza compras inexistentes y actualizaciones vacías', async () => {
     const missing = randomUUID();
