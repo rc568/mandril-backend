@@ -111,6 +111,24 @@ export class SupplierOrderService {
           with: {
             productVariant: {
               columns: { id: true, code: true, isActive: true, deletedAt: true },
+              extras: (variant) => ({
+                variantAttributes: sql<
+                  { value: string; valueId: number; attribute: string; attributeId: number }[]
+                >`COALESCE((
+                  SELECT json_agg(json_build_object(
+                    'value', vav.value,
+                    'valueId', vav.id,
+                    'attribute', va.name,
+                    'attributeId', vav.variant_attribute_id
+                  ) ORDER BY va.name)
+                  FROM product_variant_to_value AS pvtv
+                  INNER JOIN variant_attribute_value AS vav
+                    ON vav.id = pvtv.variant_attribute_value_id
+                  INNER JOIN variant_attribute AS va
+                    ON va.id = vav.variant_attribute_id
+                  WHERE pvtv.product_variant_id = ${variant.id}
+                ), '[]'::json)`.as('variantAttributes'),
+              }),
               with: { productParent: { columns: { id: true, name: true } } },
             },
           },

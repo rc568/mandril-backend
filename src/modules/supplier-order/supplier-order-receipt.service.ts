@@ -22,6 +22,46 @@ import { SupplierOrderCostService } from './supplier-order-cost.service';
 import { SupplierOrderReceiptReviewService } from './supplier-order-receipt-review.service';
 
 export class SupplierOrderReceiptService {
+  private getReceiptItems = (receiptId: string, tx?: Transaction) => {
+    const executor = tx ?? db;
+    return executor
+      .select({
+        ...getTableColumns(supplierOrderReceiptItemTable),
+        productVariant: sql<{
+          id: number;
+          code: string;
+          variantAttributes: { value: string; valueId: number; attribute: string; attributeId: number }[];
+          productParent: { id: number; name: string };
+        }>`(
+          SELECT json_build_object(
+            'id', pv.id,
+            'code', pv.code,
+            'productParent', json_build_object('id', p.id, 'name', p.name),
+            'variantAttributes', COALESCE((
+              SELECT json_agg(json_build_object(
+                'value', vav.value,
+                'valueId', vav.id,
+                'attribute', va.name,
+                'attributeId', vav.variant_attribute_id
+              ) ORDER BY va.name)
+              FROM product_variant_to_value AS pvtv
+              INNER JOIN variant_attribute_value AS vav
+                ON vav.id = pvtv.variant_attribute_value_id
+              INNER JOIN variant_attribute AS va
+                ON va.id = vav.variant_attribute_id
+              WHERE pvtv.product_variant_id = pv.id
+            ), '[]'::json)
+          )
+          FROM product_variant AS pv
+          INNER JOIN product AS p ON p.id = pv.product_id
+          WHERE pv.id = ${supplierOrderReceiptItemTable.productVariantId}
+        )`,
+      })
+      .from(supplierOrderReceiptItemTable)
+      .where(eq(supplierOrderReceiptItemTable.receiptId, receiptId))
+      .orderBy(asc(supplierOrderReceiptItemTable.id));
+  };
+
   private lockOrder = async (orderId: string, tx: Transaction) => {
     const [order] = await tx.select().from(supplierOrderTable).where(eq(supplierOrderTable.id, orderId)).for('update');
     if (!order) throw CustomError.notFound(errorMessages.supplierOrder.notFound);
@@ -112,8 +152,8 @@ export class SupplierOrderReceiptService {
         throw CustomError.conflict(errorMessages.supplierOrder.receiptQuantityExceeded);
     }
     await new SupplierOrderReceiptReviewService().validateCompensations(order, items, tx);
-    const saved = await tx.insert(supplierOrderReceiptItemTable).values(items).returning();
-    return saved;
+    await tx.insert(supplierOrderReceiptItemTable).values(items);
+    return this.getReceiptItems(receiptId, tx);
   };
 
   getAll = async (orderId: string) => {
@@ -154,11 +194,7 @@ export class SupplierOrderReceiptService {
     const receipts = await this.getAll(orderId);
     const receipt = receipts.find((receipt) => receipt.id === receiptId);
     if (!receipt) throw CustomError.notFound(errorMessages.inventory.receiptNotFound);
-    const items = await db
-      .select()
-      .from(supplierOrderReceiptItemTable)
-      .where(eq(supplierOrderReceiptItemTable.receiptId, receiptId))
-      .orderBy(asc(supplierOrderReceiptItemTable.id));
+    const items = await this.getReceiptItems(receiptId);
     return { ...receipt, items };
   };
 
@@ -261,10 +297,7 @@ export class SupplierOrderReceiptService {
         .returning();
       return {
         ...updated,
-        items: await tx
-          .select()
-          .from(supplierOrderReceiptItemTable)
-          .where(eq(supplierOrderReceiptItemTable.receiptId, receiptId)),
+        items: await this.getReceiptItems(receiptId, tx),
       };
     });
 
