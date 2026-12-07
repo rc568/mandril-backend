@@ -3,10 +3,13 @@ import {
   db,
   productTable,
   productVariantTable,
+  productVariantToValueTable,
   supplierOrderProductTable,
   supplierOrderTable,
   supplierTable,
   type Transaction,
+  variantAttributeTable,
+  variantAttributeValueTable,
 } from '@/shared/db';
 import { CustomError, DEFAULT_LIMIT, DEFAULT_PAGE, errorMessages, PAGINATION_LIMITS } from '@/shared/domain';
 import { calculatePagination, isOneOf } from '@/shared/utils';
@@ -106,6 +109,22 @@ export class SupplierOrderService {
             calculatedUnitCostPen: sql<string | null>`${products.calculatedUnitCostPen}::text`.as(
               'calculated_unit_cost_pen',
             ),
+            variantAttributes: sql<
+              { value: string; valueId: number; attribute: string; attributeId: number }[]
+            >`COALESCE((
+              SELECT json_agg(json_build_object(
+                'value', ${variantAttributeValueTable.value},
+                'valueId', ${variantAttributeValueTable.id},
+                'attribute', ${variantAttributeTable.name},
+                'attributeId', ${variantAttributeValueTable.variantAttributeId}
+              ) ORDER BY ${variantAttributeTable.name})
+              FROM ${productVariantToValueTable}
+              INNER JOIN ${variantAttributeValueTable}
+                ON ${variantAttributeValueTable.id} = ${productVariantToValueTable.variantAttributeValueId}
+              INNER JOIN ${variantAttributeTable}
+                ON ${variantAttributeTable.id} = ${variantAttributeValueTable.variantAttributeId}
+              WHERE ${productVariantToValueTable.productVariantId} = ${products.productVariantId}
+            ), '[]'::json)`.as('variantAttributes'),
           }),
           orderBy: (products, { asc }) => [asc(products.id)],
           with: {

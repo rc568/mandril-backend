@@ -4,6 +4,7 @@ import {
   db,
   productTable,
   productVariantTable,
+  productVariantToValueTable,
   stockMovementTable,
   supplierOrderExpenseTable,
   supplierOrderProductTable,
@@ -11,6 +12,8 @@ import {
   supplierOrderReceiptTable,
   supplierOrderTable,
   type Transaction,
+  variantAttributeTable,
+  variantAttributeValueTable,
 } from '@/shared/db';
 import { CustomError, errorMessages } from '@/shared/domain';
 import type {
@@ -22,6 +25,42 @@ import { SupplierOrderCostService } from './supplier-order-cost.service';
 import { SupplierOrderReceiptReviewService } from './supplier-order-receipt-review.service';
 
 export class SupplierOrderReceiptService {
+  private getReceiptItems = (receiptId: string, tx?: Transaction) => {
+    const executor = tx ?? db;
+    return executor
+      .select({
+        ...getTableColumns(supplierOrderReceiptItemTable),
+        name: sql<string>`(
+          SELECT ${productTable.name}
+          FROM ${productVariantTable}
+          INNER JOIN ${productTable} ON ${productTable.id} = ${productVariantTable.productId}
+          WHERE ${productVariantTable.id} = ${supplierOrderReceiptItemTable.productVariantId}
+        )`.as('name'),
+        code: sql<string>`(
+          SELECT ${productVariantTable.code}
+          FROM ${productVariantTable}
+          WHERE ${productVariantTable.id} = ${supplierOrderReceiptItemTable.productVariantId}
+        )`.as('code'),
+        variantAttributes: sql<{ value: string; valueId: number; attribute: string; attributeId: number }[]>`COALESCE((
+          SELECT json_agg(json_build_object(
+            'value', ${variantAttributeValueTable.value},
+            'valueId', ${variantAttributeValueTable.id},
+            'attribute', ${variantAttributeTable.name},
+            'attributeId', ${variantAttributeValueTable.variantAttributeId}
+          ) ORDER BY ${variantAttributeTable.name})
+          FROM ${productVariantToValueTable}
+          INNER JOIN ${variantAttributeValueTable}
+            ON ${variantAttributeValueTable.id} = ${productVariantToValueTable.variantAttributeValueId}
+          INNER JOIN ${variantAttributeTable}
+            ON ${variantAttributeTable.id} = ${variantAttributeValueTable.variantAttributeId}
+          WHERE ${productVariantToValueTable.productVariantId} = ${supplierOrderReceiptItemTable.productVariantId}
+        ), '[]'::json)`.as('variantAttributes'),
+      })
+      .from(supplierOrderReceiptItemTable)
+      .where(eq(supplierOrderReceiptItemTable.receiptId, receiptId))
+      .orderBy(asc(supplierOrderReceiptItemTable.id));
+  };
+
   private lockOrder = async (orderId: string, tx: Transaction) => {
     const [order] = await tx.select().from(supplierOrderTable).where(eq(supplierOrderTable.id, orderId)).for('update');
     if (!order) throw CustomError.notFound(errorMessages.supplierOrder.notFound);
@@ -112,8 +151,8 @@ export class SupplierOrderReceiptService {
         throw CustomError.conflict(errorMessages.supplierOrder.receiptQuantityExceeded);
     }
     await new SupplierOrderReceiptReviewService().validateCompensations(order, items, tx);
-    const saved = await tx.insert(supplierOrderReceiptItemTable).values(items).returning();
-    return saved;
+    await tx.insert(supplierOrderReceiptItemTable).values(items);
+    return this.getReceiptItems(receiptId, tx);
   };
 
   getAll = async (orderId: string) => {
@@ -154,11 +193,7 @@ export class SupplierOrderReceiptService {
     const receipts = await this.getAll(orderId);
     const receipt = receipts.find((receipt) => receipt.id === receiptId);
     if (!receipt) throw CustomError.notFound(errorMessages.inventory.receiptNotFound);
-    const items = await db
-      .select()
-      .from(supplierOrderReceiptItemTable)
-      .where(eq(supplierOrderReceiptItemTable.receiptId, receiptId))
-      .orderBy(asc(supplierOrderReceiptItemTable.id));
+    const items = await this.getReceiptItems(receiptId);
     return { ...receipt, items };
   };
 
@@ -261,10 +296,7 @@ export class SupplierOrderReceiptService {
         .returning();
       return {
         ...updated,
-        items: await tx
-          .select()
-          .from(supplierOrderReceiptItemTable)
-          .where(eq(supplierOrderReceiptItemTable.receiptId, receiptId)),
+        items: await this.getReceiptItems(receiptId, tx),
       };
     });
 
