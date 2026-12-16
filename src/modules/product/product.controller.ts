@@ -25,6 +25,13 @@ export class ProductController {
     return res.sendSuccess({ data: images });
   };
 
+  deleteImage = async (req: Request, res: Response) => {
+    requireAuth(req);
+    const { id, variantId, imageId } = req.validatedParams;
+    await this.productImageService.delete(id, variantId, imageId);
+    return res.sendSuccess({ data: null });
+  };
+
   getProducts = async (req: Request, res: Response) => {
     const products = await this.productService.getAll(req.validatedQuery);
     return res.sendSuccess({ data: products });

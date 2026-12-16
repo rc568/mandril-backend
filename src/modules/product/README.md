@@ -23,7 +23,7 @@ No versionar credenciales. Los permisos de escritura necesarios son `s3:PutObjec
 
 Para R2, configurar también `STORAGE_ENDPOINT=https://ACCOUNT_ID.r2.cloudflarestorage.com`, `STORAGE_REGION=auto` y sus credenciales. El código de Product permanece igual; se deben copiar los objetos y configurar la lectura. Las URLs existentes no se reescriben automáticamente.
 
-La configuración de almacenamiento es opcional al iniciar la aplicación. Si falta, la carga responde 503; la organización de imágenes existentes sigue disponible.
+La configuración de almacenamiento es opcional al iniciar la aplicación. Si falta, la carga y eliminación responden 503; la organización de imágenes existentes sigue disponible.
 
 ## Migración
 
@@ -72,6 +72,14 @@ Los ejemplos usan marcadores: enviar UUID reales. Deben enviarse todas las imág
 
 Las posiciones se trasladan temporalmente a valores libres antes de asignar el orden final, para respetar el índice único. La operación se confirma en una transacción con bloqueo de la variante. Una lista incompleta o ajena devuelve 409; recargar la lista y volver a organizar.
 
+## Eliminación
+
+`DELETE /products/:id/variants/:variantId/images/:imageId`
+
+Requiere sesión de administrador o empleado. El `imageId` debe ser un UUID de una imagen de esa variante. El registro se elimina en una transacción con bloqueo de la variante, se compactan las posiciones y, si se quitó la imagen principal, se promueve la primera imagen restante. La respuesta 200 contiene `data: null`. Una variante o imagen inexistente devuelve 404.
+
+Después de confirmar el cambio en la base de datos, el backend elimina el objeto usando `storage_key`; no deriva la key desde la URL pública. Si falla la limpieza del almacenamiento, la imagen ya no estará asociada al producto: la API devuelve 500 y registra la key e identificador para reconciliación manual. No hay una cola automática de limpieza.
+
 ## Fallos y reintentos
 
 Los errores de tamaño devuelven 413; archivo ausente, formato inválido o formulario incorrecto, 400. Variante inexistente, ajena al producto o eliminada devuelve 404. Límite de imágenes o conflicto de organización devuelve 409. Una falla de S3 devuelve 500 con un mensaje público genérico.
@@ -80,4 +88,4 @@ La carga a S3 ocurre antes de la transacción corta de BD. Si existe un rechazo 
 
 Si se pierde la respuesta de una carga, consultar las imágenes antes de reenviar: este endpoint no garantiza idempotencia entre solicitudes. Para evitar duplicados, no reintentar automáticamente cargas de resultado desconocido. Los reintentos de 429 son seguros porque no se recibió el archivo.
 
-No mantener una transacción de BD abierta mientras se sube a S3. No registrar credenciales ni URLs firmadas. La eliminación de imágenes y la limpieza al eliminar variantes no forman parte de estos endpoints.
+No mantener una transacción de BD abierta mientras se sube a S3. No registrar credenciales ni URLs firmadas. La limpieza de objetos al eliminar variantes no forma parte de estos endpoints.

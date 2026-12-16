@@ -48,6 +48,14 @@ export class ProductImageService {
       .where(eq(productImagesTable.productVariantId, variantId))
       .orderBy(asc(productImagesTable.position));
 
+  private getImageStorageKey = async (variantId: number, imageId: string, tx: Transaction) => {
+    const [image] = await tx
+      .select({ id: productImagesTable.id, storageKey: productImagesTable.storageKey })
+      .from(productImagesTable)
+      .where(and(eq(productImagesTable.id, imageId), eq(productImagesTable.productVariantId, variantId)));
+    return image;
+  };
+
   private translateDatabaseError = (error: unknown): never => {
     const cause = error instanceof DrizzleQueryError ? error.cause : error;
     if (cause instanceof DatabaseError && ['23505', '23514', '40001', '40P01'].includes(cause.code ?? '')) {
@@ -163,6 +171,60 @@ export class ProductImageService {
       });
     } catch (error) {
       this.translateDatabaseError(error);
+    }
+  };
+
+  delete = async (productId: number, variantId: number, imageId: string) => {
+    const storage = this.getOrCreateStorage();
+    let storageKey: string;
+
+    try {
+      storageKey = await db.transaction(async (tx) => {
+        await this.checkVariantExists(productId, variantId, tx);
+        const image = await this.getImageStorageKey(variantId, imageId, tx);
+        if (!image) throw CustomError.notFound(errorMessages.product.imageNotFound);
+
+        const images = await this.getImages(variantId, tx);
+        const remainingImages = images.filter((currentImage) => currentImage.id !== imageId);
+        const currentPrimary = remainingImages.find((currentImage) => currentImage.isPrimary);
+        const primaryImageId = currentPrimary?.id ?? remainingImages[0]?.id;
+
+        const [deletedImage] = await tx
+          .delete(productImagesTable)
+          .where(and(eq(productImagesTable.id, imageId), eq(productImagesTable.productVariantId, variantId)))
+          .returning({ id: productImagesTable.id });
+        if (!deletedImage) throw CustomError.notFound(errorMessages.product.imageNotFound);
+
+        await tx
+          .update(productImagesTable)
+          .set({ isPrimary: false })
+          .where(eq(productImagesTable.productVariantId, variantId));
+
+        for (const [index, currentImage] of remainingImages.entries()) {
+          const position = index + 1;
+          if (currentImage.position !== position) {
+            await tx.update(productImagesTable).set({ position }).where(eq(productImagesTable.id, currentImage.id));
+          }
+        }
+
+        if (primaryImageId) {
+          await tx.update(productImagesTable).set({ isPrimary: true }).where(eq(productImagesTable.id, primaryImageId));
+        }
+
+        return image.storageKey;
+      });
+    } catch (error) {
+      return this.translateDatabaseError(error);
+    }
+
+    try {
+      await storage.delete(storageKey);
+    } catch (error) {
+      console.error('Image storage cleanup required after database deletion', { key: storageKey, imageId });
+      throw CustomError.internalServer(
+        errorMessages.product.imageStorageDeleteFailed,
+        error instanceof Error ? error : undefined,
+      );
     }
   };
 }

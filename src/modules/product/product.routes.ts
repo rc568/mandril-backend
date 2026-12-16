@@ -5,7 +5,7 @@ import { SkuCounterService } from '@/modules/sku-counter';
 import { VariantAttributeService, VariantAttributeValueService } from '@/modules/variant-attribute';
 import { adminAccess, adminEmployeeAccess } from '@/shared/auth/auth-access';
 import { validateRequest } from '@/shared/middlewares';
-import { generateParamsSchema, paramsIdSchema, smallSerialIdSchema } from '@/shared/validators';
+import { generateParamsSchema, paramsIdSchema, smallSerialIdSchema, uuidV4Schema } from '@/shared/validators';
 import { withProductImageUpload } from './middlewares/product-image.middleware';
 import { ProductController } from './product.controller';
 import { ProductService } from './product.service';
@@ -50,6 +50,18 @@ export class ProductRouter {
         body: organizeProductImagesSchema,
       }),
       productsController.organizeImages,
+    );
+    router.delete(
+      '/:id/variants/:variantId/images/:imageId',
+      adminEmployeeAccess,
+      validateRequest({
+        params: generateParamsSchema({
+          id: smallSerialIdSchema,
+          variantId: smallSerialIdSchema,
+          imageId: uuidV4Schema,
+        }),
+      }),
+      productsController.deleteImage,
     );
 
     router.get('/', validateRequest({ query: getAllProductQuerySchema }), productsController.getProducts);

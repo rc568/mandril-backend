@@ -114,7 +114,9 @@ export const errorMessages = {
     imageRequired: 'Debe enviar una imagen.',
     invalidImage: 'Envíe una imagen JPEG, PNG o WebP válida, no animada y de hasta 20 megapíxeles.',
     imageLimitReached: (variantId: number) => `La variante con ID ${variantId} ya tiene el máximo de 10 imágenes.`,
+    imageNotFound: 'La imagen no existe para esta variante.',
     imageStorageFailed: 'No se pudo guardar la imagen. Intente nuevamente.',
+    imageStorageDeleteFailed: 'La imagen se quitó del producto, pero no se pudo limpiar el archivo de almacenamiento.',
     imageOrganizationConflict: (variantId: number) =>
       `Las imágenes de la variante con ID ${variantId} cambiaron o no corresponden a la lista actual. Actualícela.`,
     imageConstraintConflict: 'No se pudo guardar la organización de imágenes. Actualice la lista e intente nuevamente.',
