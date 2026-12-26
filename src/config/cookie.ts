@@ -10,11 +10,11 @@ const cookieOptions: CookieOptions = {
 
 export const accessTokenOptions: CookieOptions = {
   ...cookieOptions,
-  maxAge: envs.JWT_DURATION_MS,
+  maxAge: envs.COOKIE_ACCESS_JWT_MAX_AGE,
 };
 
 export const refreshTokenOptions: CookieOptions = {
   ...cookieOptions,
   path: '/api/auth/token',
-  maxAge: envs.JWT_REFRESH_DURATION_MS,
+  maxAge: envs.COOKIE_REFRESH_JWT_MAX_AGE,
 };
