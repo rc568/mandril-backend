@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { adminAccess, protectedRoute } from '@/shared/auth/auth-access';
+import { adminAccess, authenticatedRoute } from '@/shared/auth/auth-access';
 import { validateRequest } from '@/shared/middlewares';
 import { paramsUuidv4IdSchema } from '@/shared/validators';
 import { AuthController } from './auth.controller';
@@ -13,7 +13,7 @@ export class AuthRouter {
     const authService = new AuthService();
     const authController = new AuthController(authService);
 
-    router.get('/check-auth', protectedRoute, authController.checkAuth);
+    router.get('/check-auth', authenticatedRoute, authController.checkAuth);
     router.post('/register', adminAccess, validateRequest({ body: registerUserSchema }), authController.registerUser);
     router.post('/login', validateRequest({ body: loginUserSchema }), authController.loginUser);
     router.post('/token/refresh', authController.refresh);
