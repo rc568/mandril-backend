@@ -34,6 +34,7 @@ export default defineConfig({
             'tests/billing/**/*.integration.test.ts',
             'tests/stats/**/*.integration.test.ts',
             'tests/inventory/**/*.integration.test.ts',
+            'tests/auth/**/*.integration.test.ts',
           ],
           globalSetup: ['./tests/support/database-setup.ts'],
           fileParallelism: false,

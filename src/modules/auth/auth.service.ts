@@ -85,7 +85,7 @@ export class AuthService {
     const userDb = await this.getByUserName(user.userName);
 
     const passwordDb = userDb?.password ?? 'XXX';
-    const passwordMatch = await this.checkPassword(passwordDb, user.password);
+    const passwordMatch = await this.checkPassword(user.password, passwordDb);
     if (!userDb || !passwordMatch || userDb.deletedAt)
       throw CustomError.unauthorized(errorMessages.auth.loginInvalidCredentials);
 
@@ -166,10 +166,10 @@ export class AuthService {
     const userDb = await this.getById(userId);
 
     const passwordDb = userDb?.password ?? 'XXX';
-    const passwordMatch = await this.checkPassword(passwordDb, user.password);
+    const passwordMatch = await this.checkPassword(user.password, passwordDb);
 
     if (!userDb || userDb.deletedAt) throw CustomError.notFound(errorMessages.auth.userNotFound);
-    if (!passwordMatch) {
+    if (passwordMatch) {
       throw CustomError.conflict(errorMessages.auth.samePassword);
     }
 
