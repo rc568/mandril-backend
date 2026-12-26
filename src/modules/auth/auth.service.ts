@@ -8,8 +8,8 @@ import { userTable } from '@/shared/db/schemas';
 import { CustomError, errorMessages } from '@/shared/domain';
 import { Bcrypt, Jwt } from '@/shared/libs';
 import { createColumnReferences } from '@/shared/utils';
-import { USER_PASSWORD_REGEX } from './domain';
 import type { LoginUserDto, RegisterUserDto, ResetUserPasswordDto, UpdateUserDto } from './auth.validator';
+import { USER_PASSWORD_REGEX } from './domain';
 
 const columnsToSelect = {
   id: true,
@@ -67,9 +67,13 @@ export class AuthService {
   private getById = async (id: string, tx?: Transaction) => {
     const user = await (tx ?? db).query.userTable.findFirst({
       where: eq(userTable.id, id),
-      columns: { id: true, userName: true, role: true, deletedAt: true },
+      columns: { id: true, userName: true, role: true, deletedAt: true, password: true },
     });
     return user;
+  };
+
+  private checkPassword = async (password: string, passwordToCompare: string) => {
+    return await Bcrypt.compare(password, passwordToCompare);
   };
 
   private assertCanManageTarget = (actorId: string, actorRole: UserRole, target: { id: string; role: UserRole }) => {
@@ -81,8 +85,8 @@ export class AuthService {
   login = async (user: LoginUserDto) => {
     const userDb = await this.getByUserName(user.userName);
 
-    const passwordToCompare = userDb?.password ?? 'XXX';
-    const passwordMatch = await Bcrypt.compare(user.password, passwordToCompare);
+    const passwordDb = userDb?.password ?? 'XXX';
+    const passwordMatch = await this.checkPassword(passwordDb, user.password);
     if (!userDb || !passwordMatch || userDb.deletedAt)
       throw CustomError.unauthorized(errorMessages.auth.loginInvalidCredentials);
 
@@ -161,7 +165,15 @@ export class AuthService {
 
   resetPassword = async (userId: string, user: ResetUserPasswordDto, actorId: string, actorRole: UserRole) => {
     const userDb = await this.getById(userId);
+
+    const passwordDb = userDb?.password ?? 'XXX';
+    const passwordMatch = await this.checkPassword(passwordDb, user.password);
+
     if (!userDb || userDb.deletedAt) throw CustomError.notFound(errorMessages.auth.userNotFound);
+    if (!passwordMatch) {
+      throw CustomError.conflict(errorMessages.auth.samePassword);
+    }
+
     this.assertCanManageTarget(actorId, actorRole, userDb);
 
     const password = await Bcrypt.hash(user.password);
