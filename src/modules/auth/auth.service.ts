@@ -34,7 +34,7 @@ export class AuthService {
 
     const password = envs.BOOTSTRAP_SUPERADMIN_PASSWORD;
     if (!password || password.length < 8 || password.length > 128 || !USER_PASSWORD_REGEX.test(password)) {
-      throw new Error('BOOTSTRAP_SUPERADMIN_PASSWORD must meet the password policy before the first startup.');
+      throw CustomError.internalServer(errorMessages.auth.bootstrapSuperadminPasswordInvalid);
     }
 
     await db.insert(userTable).values({

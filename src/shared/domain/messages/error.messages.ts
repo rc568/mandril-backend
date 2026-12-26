@@ -182,6 +182,8 @@ export const errorMessages = {
     missingToken: 'Token no fue proporcionado.',
     invalidJwt: 'Token inválido.',
     errorCreatingJwt: 'Error creando el token.',
+    bootstrapSuperadminPasswordInvalid:
+      'La variable BOOTSTRAP_SUPERADMIN_PASSWORD debe cumplir la política de contraseña antes del primer inicio.',
   },
   common: {
     invalidIdType: 'ID no es válido.',
