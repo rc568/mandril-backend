@@ -19,14 +19,14 @@ export const authenticateToken = async (req: Request, _res: Response, next: Next
     where: eq(userTable.id, decoded.id),
     columns: { userName: true, role: true, deletedAt: true },
   });
-  if (!userDb || userDb.deletedAt || userDb.userName !== decoded.userName || userDb.role !== decoded.role) {
+  if (!userDb || userDb.deletedAt || userDb.userName !== decoded.userName) {
     throw CustomError.unauthorized(errorMessages.auth.invalidJwt);
   }
 
   req.user = {
     id: decoded.id,
     userName: userDb.userName,
-    role: userDb.role,
+    role: decoded.role,
   };
   next();
 };
