@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm';
 import envs from '@/config/envs';
 import { USER_ROLES } from '@/shared/auth/domain/auth.constants';
-import type { Payload, RefreshPayload, UserRole } from '@/shared/auth/types';
+import type { UserRole } from '@/shared/auth/domain/auth.types';
+import type { Payload, RefreshPayload } from '@/shared/auth/types';
 import { db, type Transaction } from '@/shared/db';
 import { userTable } from '@/shared/db/schemas';
 import { CustomError, errorMessages } from '@/shared/domain';
