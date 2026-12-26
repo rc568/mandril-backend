@@ -1,5 +1,5 @@
 import { type AnyPgColumn, boolean, pgEnum, pgTable, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
-import { USER_ROLES } from '@/shared/auth';
+import { USER_ROLES } from '@/shared/auth/domain/auth.constants';
 
 export const userRoleEnum = pgEnum('user_role', USER_ROLES);
 
@@ -9,7 +9,7 @@ export const userTable = pgTable('user', {
   lastName: varchar({ length: 100 }).notNull(),
   password: varchar({ length: 128 }).notNull(),
   userName: varchar({ length: 50 }).notNull().unique(),
-  email: varchar({ length: 255 }).notNull().unique(),
+  email: varchar({ length: 255 }).unique(),
   isEmailVerified: boolean().default(false).notNull(),
   role: userRoleEnum().default('employee').notNull(),
   refreshToken: varchar(),

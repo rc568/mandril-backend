@@ -1,11 +1,14 @@
 import { eq } from 'drizzle-orm';
-import type { Payload, RefreshPayload } from '@/shared/auth';
+import envs from '@/config/envs';
+import { USER_ROLES } from '@/shared/auth/domain/auth.constants';
+import type { Payload, RefreshPayload, UserRole } from '@/shared/auth/types';
 import { db, type Transaction } from '@/shared/db';
 import { userTable } from '@/shared/db/schemas';
 import { CustomError, errorMessages } from '@/shared/domain';
 import { Bcrypt, Jwt } from '@/shared/libs';
 import { createColumnReferences } from '@/shared/utils';
-import type { LoginUserDto, RegisterUserDto } from './auth.validator';
+import { USER_PASSWORD_REGEX } from './domain';
+import type { LoginUserDto, RegisterUserDto, ResetUserPasswordDto, UpdateUserDto } from './auth.validator';
 
 const columnsToSelect = {
   id: true,
@@ -16,7 +19,34 @@ const columnsToSelect = {
   role: true,
 } as const;
 
+const manageableRolesByRole: Record<UserRole, UserRole[]> = {
+  [USER_ROLES.SUPERADMIN]: [USER_ROLES.ADMIN, USER_ROLES.EMPLOYEE, USER_ROLES.CUSTOMER],
+  [USER_ROLES.ADMIN]: [USER_ROLES.EMPLOYEE, USER_ROLES.CUSTOMER],
+  [USER_ROLES.EMPLOYEE]: [],
+  [USER_ROLES.CUSTOMER]: [],
+};
+
 export class AuthService {
+  bootstrapSuperadmin = async () => {
+    const existingUser = await db.query.userTable.findFirst({ columns: { id: true } });
+    if (existingUser) return false;
+
+    const password = envs.BOOTSTRAP_SUPERADMIN_PASSWORD;
+    if (!password || password.length < 8 || password.length > 128 || !USER_PASSWORD_REGEX.test(password)) {
+      throw new Error('BOOTSTRAP_SUPERADMIN_PASSWORD must meet the password policy before the first startup.');
+    }
+
+    await db.insert(userTable).values({
+      name: 'Superadmin',
+      lastName: 'Bootstrap',
+      userName: 'superadmin',
+      email: null,
+      password: await Bcrypt.hash(password),
+      role: USER_ROLES.SUPERADMIN,
+    });
+    return true;
+  };
+
   private getByEmail = async (email: string, tx?: Transaction) => {
     const user = await (tx ?? db).query.userTable.findFirst({
       where: eq(userTable.email, email),
@@ -36,9 +66,15 @@ export class AuthService {
   private getById = async (id: string, tx?: Transaction) => {
     const user = await (tx ?? db).query.userTable.findFirst({
       where: eq(userTable.id, id),
-      columns: { deletedAt: true },
+      columns: { id: true, userName: true, role: true, deletedAt: true },
     });
     return user;
+  };
+
+  private assertCanManageTarget = (actorId: string, actorRole: UserRole, target: { id: string; role: UserRole }) => {
+    if (actorId === target.id || !manageableRolesByRole[actorRole].includes(target.role)) {
+      throw CustomError.forbidden(errorMessages.auth.notAllowed);
+    }
   };
 
   login = async (user: LoginUserDto) => {
@@ -49,7 +85,7 @@ export class AuthService {
     if (!userDb || !passwordMatch || userDb.deletedAt)
       throw CustomError.unauthorized(errorMessages.auth.loginInvalidCredentials);
 
-    const { password: _password, ...rest } = userDb;
+    const { password: _password, deletedAt: _deletedAt, ...rest } = userDb;
 
     const payload = { userName: user.userName, role: userDb.role };
 
@@ -69,8 +105,11 @@ export class AuthService {
     }
   };
 
-  register = async (user: RegisterUserDto, createdBy: string | null) => {
-    if (await this.getByEmail(user.email)) throw CustomError.conflict(errorMessages.auth.emailExists);
+  register = async (user: RegisterUserDto, createdBy: string, createdByRole: UserRole) => {
+    if (!manageableRolesByRole[createdByRole].includes(user.role)) {
+      throw CustomError.forbidden(errorMessages.auth.notAllowed);
+    }
+    if (user.email && (await this.getByEmail(user.email))) throw CustomError.conflict(errorMessages.auth.emailExists);
     if (await this.getByUserName(user.userName)) throw CustomError.conflict(errorMessages.auth.userNameExists);
 
     const { password, ...rest } = user;
@@ -86,11 +125,49 @@ export class AuthService {
 
   checkAuth = async (userName: string) => {
     const userDb = await this.getByUserName(userName);
-    if (!userDb) throw CustomError.unauthorized(errorMessages.auth.userNotFound);
+    if (!userDb || userDb.deletedAt) throw CustomError.unauthorized(errorMessages.auth.userNotFound);
 
-    const { password: _password, ...user } = userDb;
+    const { password: _password, deletedAt: _deletedAt, ...user } = userDb;
 
     return user;
+  };
+
+  updateUser = async (userId: string, user: UpdateUserDto, actorId: string, actorRole: UserRole) => {
+    const userDb = await this.getById(userId);
+    if (!userDb || userDb.deletedAt) throw CustomError.notFound(errorMessages.auth.userNotFound);
+    this.assertCanManageTarget(actorId, actorRole, userDb);
+
+    if (user.userName && user.userName !== userDb.userName) {
+      const userWithSameUserName = await this.getByUserName(user.userName);
+      if (userWithSameUserName && userWithSameUserName.id !== userId) {
+        throw CustomError.conflict(errorMessages.auth.userNameExists);
+      }
+    }
+
+    const shouldInvalidateRefreshToken = Boolean(user.userName && user.userName !== userDb.userName);
+    const [updatedUser] = await db
+      .update(userTable)
+      .set({
+        ...user,
+        updatedBy: actorId,
+        ...(shouldInvalidateRefreshToken ? { refreshToken: null } : {}),
+      })
+      .where(eq(userTable.id, userId))
+      .returning(createColumnReferences(columnsToSelect, userTable));
+
+    return updatedUser;
+  };
+
+  resetPassword = async (userId: string, user: ResetUserPasswordDto, actorId: string, actorRole: UserRole) => {
+    const userDb = await this.getById(userId);
+    if (!userDb || userDb.deletedAt) throw CustomError.notFound(errorMessages.auth.userNotFound);
+    this.assertCanManageTarget(actorId, actorRole, userDb);
+
+    const password = await Bcrypt.hash(user.password);
+    await db
+      .update(userTable)
+      .set({ password, refreshToken: null, updatedBy: actorId })
+      .where(eq(userTable.id, userId));
   };
 
   refresh = async (refreshToken: string) => {
@@ -121,19 +198,26 @@ export class AuthService {
     const decoded = await Jwt.verifyRefreshToken<Payload>(refreshToken);
     if (!decoded) throw CustomError.forbidden(errorMessages.auth.invalidJwt);
 
-    const user = await this.getByUserName(decoded.userName);
-    if (!user) throw CustomError.forbidden(errorMessages.auth.invalidJwt);
+    const user = await db.query.userTable.findFirst({
+      where: eq(userTable.userName, decoded.userName),
+      columns: { id: true, refreshToken: true },
+    });
+    if (!user || user.refreshToken !== refreshToken) throw CustomError.forbidden(errorMessages.auth.invalidJwt);
 
-    await db.update(userTable).set({ refreshToken: null }).where(eq(userTable.userName, decoded.userName));
+    await db.update(userTable).set({ refreshToken: null }).where(eq(userTable.id, user.id));
     return true;
   };
 
-  softDelete = async (userId: string) => {
+  softDelete = async (userId: string, actorId: string, actorRole: UserRole) => {
     const user = await this.getById(userId);
 
     if (!user || user.deletedAt) throw CustomError.notFound(errorMessages.auth.userNotFound);
+    this.assertCanManageTarget(actorId, actorRole, user);
 
-    await db.update(userTable).set({ refreshToken: null, deletedAt: new Date() }).where(eq(userTable.id, userId));
+    await db
+      .update(userTable)
+      .set({ refreshToken: null, deletedAt: new Date(), deletedBy: actorId })
+      .where(eq(userTable.id, userId));
     return true;
   };
 }

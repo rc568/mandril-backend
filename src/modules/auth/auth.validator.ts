@@ -8,16 +8,24 @@ export const registerUserSchema = z.object({
   lastName: baseStringType.max(100),
   password: z.string().min(8).max(128).regex(USER_PASSWORD_REGEX, errorMessages.auth.passwordRegex),
   userName: baseStringType.min(4).max(50).regex(USERNAME_REGEX, errorMessages.auth.userNameRegex),
-  email: z.email().max(100),
+  email: z.email().max(100).nullable().optional(),
   role: z.enum(USER_ROLES_ARRAY, errorMessages.auth.invalidRole),
 });
 export const loginUserSchema = registerUserSchema
   .pick({ userName: true, password: true })
   .extend({ password: z.string() });
 
-export const updateUserSchema = registerUserSchema.partial().omit({ password: true, userName: true, role: true });
+export const updateUserSchema = registerUserSchema
+  .pick({ name: true, lastName: true, userName: true })
+  .partial()
+  .refine((data) => Object.keys(data).length > 0, { message: errorMessages.common.bodyEmpty });
+
+export const resetUserPasswordSchema = z.object({
+  password: z.string().min(8).max(128).regex(USER_PASSWORD_REGEX, errorMessages.auth.passwordRegex),
+});
 
 export type RegisterUserDto = z.infer<typeof registerUserSchema>;
 export type LoginUserDto = z.infer<typeof loginUserSchema>;
 
 export type UpdateUserDto = z.infer<typeof updateUserSchema>;
+export type ResetUserPasswordDto = z.infer<typeof resetUserPasswordSchema>;

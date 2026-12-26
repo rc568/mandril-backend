@@ -6,15 +6,15 @@ const cookieOptions: CookieOptions = {
   secure: envs.NODE_ENV === 'production',
   sameSite: 'strict',
   path: '/',
-  maxAge: 1000 * 60 * 15,
 };
 
 export const accessTokenOptions: CookieOptions = {
   ...cookieOptions,
+  maxAge: envs.JWT_DURATION_MS,
 };
 
 export const refreshTokenOptions: CookieOptions = {
   ...cookieOptions,
   path: '/api/auth/token',
-  maxAge: 1000 * 60 * 60 * 24,
+  maxAge: envs.JWT_REFRESH_DURATION_MS,
 };

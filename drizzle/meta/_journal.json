@@ -176,6 +176,13 @@
       "when": 1792904291485,
       "tag": "0025_aromatic_snowbird",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798297606000,
+      "tag": "0026_make_user_email_optional",
+      "breakpoints": true
     }
   ]
 }
