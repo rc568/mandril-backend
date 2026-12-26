@@ -15,17 +15,11 @@ export const loginUserSchema = registerUserSchema
   .pick({ userName: true, password: true })
   .extend({ password: z.string() });
 
-export const updateUserSchema = registerUserSchema
-  .pick({ name: true, lastName: true, userName: true })
-  .partial()
-  .refine((data) => Object.keys(data).length > 0, { message: errorMessages.common.bodyEmpty });
+export const updateUserSchema = registerUserSchema.pick({ name: true, lastName: true, userName: true }).partial();
 
-export const resetUserPasswordSchema = z.object({
-  password: z.string().min(8).max(128).regex(USER_PASSWORD_REGEX, errorMessages.auth.passwordRegex),
-});
+export const resetUserPasswordSchema = registerUserSchema.pick({ password: true });
 
 export type RegisterUserDto = z.infer<typeof registerUserSchema>;
 export type LoginUserDto = z.infer<typeof loginUserSchema>;
-
 export type UpdateUserDto = z.infer<typeof updateUserSchema>;
 export type ResetUserPasswordDto = z.infer<typeof resetUserPasswordSchema>;
