@@ -7,6 +7,12 @@ import type { AuthService } from './auth.service';
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  getUsers = async (req: Request, res: Response) => {
+    requireAuth(req);
+    const users = await this.authService.getUsers(req.user.role);
+    return res.sendSuccess({ data: users });
+  };
+
   registerUser = async (req: Request, res: Response) => {
     requireAuth(req);
     const user = await this.authService.register(req.validatedBody, req.user.id, req.user.role);
@@ -26,12 +32,7 @@ export class AuthController {
 
   resetPassword = async (req: Request, res: Response) => {
     requireAuth(req);
-    await this.authService.resetPassword(
-      req.validatedParams.id,
-      req.validatedBody,
-      req.user.id,
-      req.user.role,
-    );
+    await this.authService.resetPassword(req.validatedParams.id, req.validatedBody, req.user.id, req.user.role);
     return res.sendSuccess({ data: null });
   };
 

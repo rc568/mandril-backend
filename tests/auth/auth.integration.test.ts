@@ -1,7 +1,7 @@
 import cookieParser from 'cookie-parser';
 import express, { type Request, type Response } from 'express';
 import request from 'supertest';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { AuthRouter } from '@/modules/auth';
 import { protectedRoute } from '@/shared/auth/auth-access';
 import { USER_ROLES } from '@/shared/auth/domain/auth.constants';
@@ -50,7 +50,7 @@ const cookieFrom = (response: request.Response, name: string) => {
   return cookie?.split(';', 1)[0];
 };
 
-beforeAll(async () => {
+beforeEach(async () => {
   await resetTestSchema();
 });
 
@@ -142,6 +142,49 @@ describe('módulo auth', () => {
       .set('Cookie', superadminCookie)
       .send({ userName: uniqueUserName('admin') })
       .expect(200);
+  });
+
+  it('lista solo usuarios gestionables y omite usuarios borrados', async () => {
+    const superadmin = await createUser(USER_ROLES.SUPERADMIN);
+    const admin = await createUser(USER_ROLES.ADMIN, superadmin.id);
+    const peerAdmin = await createUser(USER_ROLES.ADMIN, superadmin.id);
+    const employee = await createUser(USER_ROLES.EMPLOYEE, admin.id);
+    const deletedEmployee = await createUser(USER_ROLES.EMPLOYEE, admin.id);
+
+    await request(app)
+      .delete(`/auth/${deletedEmployee.id}`)
+      .set('Cookie', await accessCookie(admin))
+      .expect(200);
+
+    const superadminList = await request(app)
+      .get('/auth/users')
+      .set('Cookie', await accessCookie(superadmin))
+      .expect(200);
+    expect(superadminList.body).toHaveLength(3);
+    expect(superadminList.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: admin.id, role: USER_ROLES.ADMIN }),
+        expect.objectContaining({ id: peerAdmin.id, role: USER_ROLES.ADMIN }),
+        expect.objectContaining({ id: employee.id, role: USER_ROLES.EMPLOYEE }),
+      ]),
+    );
+    expect(superadminList.body.map((user: { id: string }) => user.id)).not.toContain(superadmin.id);
+    expect(superadminList.body.map((user: { id: string }) => user.id)).not.toContain(deletedEmployee.id);
+    expect(superadminList.body[0]).not.toHaveProperty('password');
+    expect(superadminList.body[0]).not.toHaveProperty('refreshToken');
+
+    const adminList = await request(app)
+      .get('/auth/users')
+      .set('Cookie', await accessCookie(admin))
+      .expect(200);
+    expect(adminList.body).toHaveLength(1);
+    expect(adminList.body[0]).toMatchObject({ id: employee.id, role: USER_ROLES.EMPLOYEE });
+
+    await request(app)
+      .get('/auth/users')
+      .set('Cookie', await accessCookie(employee))
+      .expect(403);
+    await request(app).get('/auth/users').expect(401);
   });
 
   it('restablece la contraseña e invalida el refresh token anterior', async () => {

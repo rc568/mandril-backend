@@ -4,12 +4,7 @@ import { validateRequest } from '@/shared/middlewares';
 import { paramsUuidv4IdSchema } from '@/shared/validators';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import {
-  loginUserSchema,
-  registerUserSchema,
-  resetUserPasswordSchema,
-  updateUserSchema,
-} from './auth.validator';
+import { loginUserSchema, registerUserSchema, resetUserPasswordSchema, updateUserSchema } from './auth.validator';
 
 export class AuthRouter {
   static create() {
@@ -19,6 +14,7 @@ export class AuthRouter {
     const authController = new AuthController(authService);
 
     router.get('/check-auth', authenticatedRoute, authController.checkAuth);
+    router.get('/users', userManagementAccess, authController.getUsers);
     router.post(
       '/register',
       userManagementAccess,

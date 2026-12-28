@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import envs from '@/config/envs';
 import { USER_ROLES } from '@/shared/auth/domain/auth.constants';
 import type { UserRole } from '@/shared/auth/domain/auth.types';
@@ -27,6 +27,17 @@ const manageableRolesByRole: Record<UserRole, UserRole[]> = {
 };
 
 export class AuthService {
+  getUsers = async (actorRole: UserRole) => {
+    const roles = manageableRolesByRole[actorRole];
+    if (roles.length === 0) return [];
+
+    return await db.query.userTable.findMany({
+      where: and(isNull(userTable.deletedAt), inArray(userTable.role, roles)),
+      columns: columnsToSelect,
+      orderBy: [asc(userTable.name), asc(userTable.id)],
+    });
+  };
+
   bootstrapSuperadmin = async () => {
     const existingUser = await db.query.userTable.findFirst({ columns: { id: true } });
     if (existingUser) return false;
