@@ -6,6 +6,7 @@ import { AuthRouter } from '@/modules/auth';
 import { protectedRoute } from '@/shared/auth/auth-access';
 import { USER_ROLES } from '@/shared/auth/domain/auth.constants';
 import { db, userTable } from '@/shared/db';
+import { errorMessages } from '@/shared/domain';
 import { Bcrypt, Jwt } from '@/shared/libs';
 import { errorHandler } from '@/shared/middlewares';
 import { sendError, sendSuccess } from '@/shared/utils/api-response';
@@ -290,5 +291,35 @@ describe('módulo auth', () => {
       .post('/auth/token/refresh')
       .set('Cookie', refreshTokenCookie as string)
       .expect(403);
+  });
+
+  it('limita los fallos de login por IP y usuario, sin contar accesos válidos', async () => {
+    const employee = await createUser(USER_ROLES.EMPLOYEE);
+    const otherEmployee = await createUser(USER_ROLES.EMPLOYEE);
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await request(app)
+        .post('/auth/login')
+        .send({ userName: employee.userName, password: 'InitialPass1' })
+        .expect(200);
+    }
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await request(app)
+        .post('/auth/login')
+        .send({ userName: employee.userName, password: 'WrongPassword1' })
+        .expect(401);
+    }
+
+    const limitedResponse = await request(app)
+      .post('/auth/login')
+      .send({ userName: employee.userName, password: 'WrongPassword1' })
+      .expect(429);
+    expect(limitedResponse.body.message).toBe(errorMessages.common.tooManyTries);
+
+    await request(app)
+      .post('/auth/login')
+      .send({ userName: otherEmployee.userName, password: 'InitialPass1' })
+      .expect(200);
   });
 });

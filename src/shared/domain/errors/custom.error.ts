@@ -40,6 +40,10 @@ export class CustomError extends Error {
     return new CustomError({ statusCode: 409, message, code });
   }
 
+  static tooManyRequests(message: string, code: string = errorCodes.TOO_MANY_REQUESTS) {
+    return new CustomError({ statusCode: 429, message, code });
+  }
+
   static internalServer(message: string, originalError?: Error, code: string = errorCodes.INTERNAL_SERVER_ERROR) {
     return new CustomError({ statusCode: 500, message, code, originalError });
   }

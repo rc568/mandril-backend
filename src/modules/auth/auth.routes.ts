@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authenticatedRoute, userManagementAccess } from '@/shared/auth/auth-access';
-import { validateRequest } from '@/shared/middlewares';
+import { loginLimiter, validateRequest } from '@/shared/middlewares';
 import { paramsUuidv4IdSchema } from '@/shared/validators';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -21,7 +21,7 @@ export class AuthRouter {
       validateRequest({ body: registerUserSchema }),
       authController.registerUser,
     );
-    router.post('/login', validateRequest({ body: loginUserSchema }), authController.loginUser);
+    router.post('/login', loginLimiter, validateRequest({ body: loginUserSchema }), authController.loginUser);
     router.post('/token/refresh', authController.refresh);
     router.post('/token/logout', authController.logout);
     router.patch(

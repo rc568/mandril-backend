@@ -194,6 +194,7 @@ export const errorMessages = {
     bodyEmpty: 'Cuerpo de la petición no puede estar vacío.',
     invalidJson: 'Cuerpo de la petición debe contener un JSON válido.',
     invalidPhoneNumber: 'Ingrese un celular con código internacional, sin espacios ni guiones.',
+    tooManyTries: 'Demasiados intentos. Intente de nuevo más tarde.',
   },
   order: {
     notFound: 'No se encontró la venta.',
