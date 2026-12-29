@@ -188,6 +188,29 @@ describe('módulo auth', () => {
     await request(app).get('/auth/users').expect(401);
   });
 
+  it('invalida refresh tokens al cambiar el username', async () => {
+    const superadmin = await createUser(USER_ROLES.SUPERADMIN);
+    const admin = await createUser(USER_ROLES.ADMIN, superadmin.id);
+    const employee = await createUser(USER_ROLES.EMPLOYEE, admin.id);
+    const loginResponse = await request(app)
+      .post('/auth/login')
+      .send({ userName: employee.userName, password: 'InitialPass1' })
+      .expect(200);
+    const refreshCookie = cookieFrom(loginResponse, 'refreshToken');
+    expect(refreshCookie).toBeDefined();
+
+    await request(app)
+      .patch(`/auth/${employee.id}`)
+      .set('Cookie', await accessCookie(admin))
+      .send({ userName: uniqueUserName('renamed') })
+      .expect(200);
+
+    await request(app)
+      .post('/auth/token/refresh')
+      .set('Cookie', refreshCookie as string)
+      .expect(403);
+  });
+
   it('restablece la contraseña e invalida el refresh token anterior', async () => {
     const superadmin = await createUser(USER_ROLES.SUPERADMIN);
     const admin = await createUser(USER_ROLES.ADMIN, superadmin.id);
@@ -239,8 +262,18 @@ describe('módulo auth', () => {
     const admin = await createUser(USER_ROLES.ADMIN, superadmin.id);
     const employee = await createUser(USER_ROLES.EMPLOYEE, admin.id);
     const adminCookie = await accessCookie(admin);
+    const employeeLogin = await request(app)
+      .post('/auth/login')
+      .send({ userName: employee.userName, password: 'InitialPass1' })
+      .expect(200);
+    const refreshCookie = cookieFrom(employeeLogin, 'refreshToken');
+    expect(refreshCookie).toBeDefined();
 
     await request(app).delete(`/auth/${employee.id}`).set('Cookie', adminCookie).expect(200);
+    await request(app)
+      .post('/auth/token/refresh')
+      .set('Cookie', refreshCookie as string)
+      .expect(403);
     await request(app).delete(`/auth/${admin.id}`).set('Cookie', adminCookie).expect(403);
     await request(app).delete(`/auth/${superadmin.id}`).set('Cookie', adminCookie).expect(403);
     await request(app)
