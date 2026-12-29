@@ -81,7 +81,9 @@ export class OrderService {
       let purchasePrice: string;
       if (productDto.type === 'RETURN') {
         const original = remainingQuantitiesMap?.get(productDto.variantId);
-        if (!original) throw CustomError.conflict(errorMessages.order.missingProductOnOrderReference(productDto.variantId));
+        if (!original) {
+          throw CustomError.conflict(errorMessages.order.missingProductOnOrderReference(productDto.variantId));
+        }
         price = original.priceProductToReturn;
         purchasePrice = original.purchasePriceProductToReturn;
       } else {
