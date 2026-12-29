@@ -1,11 +1,16 @@
-import { eq } from 'drizzle-orm';
-import type { Payload, RefreshPayload } from '@/shared/auth';
+import { randomUUID } from 'node:crypto';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import envs from '@/config/envs';
+import { USER_ROLES } from '@/shared/auth/domain/auth.constants';
+import type { UserRole } from '@/shared/auth/domain/auth.types';
+import type { Payload, RefreshPayload } from '@/shared/auth/types';
 import { db, type Transaction } from '@/shared/db';
-import { userTable } from '@/shared/db/schemas';
+import { userSessionTable, userTable } from '@/shared/db/schemas';
 import { CustomError, errorMessages } from '@/shared/domain';
-import { Bcrypt, Jwt } from '@/shared/libs';
+import { Bcrypt, hashToken, Jwt } from '@/shared/libs';
 import { createColumnReferences } from '@/shared/utils';
-import type { LoginUserDto, RegisterUserDto } from './auth.validator';
+import type { LoginUserDto, RegisterUserDto, ResetUserPasswordDto, UpdateUserDto } from './auth.validator';
+import { USER_PASSWORD_REGEX } from './domain';
 
 const columnsToSelect = {
   id: true,
@@ -16,7 +21,44 @@ const columnsToSelect = {
   role: true,
 } as const;
 
+const manageableRolesByRole: Record<UserRole, UserRole[]> = {
+  [USER_ROLES.SUPERADMIN]: [USER_ROLES.ADMIN, USER_ROLES.EMPLOYEE],
+  [USER_ROLES.ADMIN]: [USER_ROLES.EMPLOYEE],
+  [USER_ROLES.EMPLOYEE]: [],
+};
+
 export class AuthService {
+  getUsers = async (actorRole: UserRole) => {
+    const roles = manageableRolesByRole[actorRole];
+    if (roles.length === 0) return [];
+
+    return await db.query.userTable.findMany({
+      where: and(isNull(userTable.deletedAt), inArray(userTable.role, roles)),
+      columns: columnsToSelect,
+      orderBy: [asc(userTable.name), asc(userTable.id)],
+    });
+  };
+
+  bootstrapSuperadmin = async () => {
+    const existingUser = await db.query.userTable.findFirst({ columns: { id: true } });
+    if (existingUser) return false;
+
+    const password = envs.BOOTSTRAP_SUPERADMIN_PASSWORD;
+    if (!password || password.length < 8 || password.length > 128 || !USER_PASSWORD_REGEX.test(password)) {
+      throw CustomError.internalServer(errorMessages.auth.bootstrapSuperadminPasswordInvalid);
+    }
+
+    await db.insert(userTable).values({
+      name: 'Superadmin',
+      lastName: 'Bootstrap',
+      userName: 'superadmin',
+      email: null,
+      password: await Bcrypt.hash(password),
+      role: USER_ROLES.SUPERADMIN,
+    });
+    return true;
+  };
+
   private getByEmail = async (email: string, tx?: Transaction) => {
     const user = await (tx ?? db).query.userTable.findFirst({
       where: eq(userTable.email, email),
@@ -36,28 +78,50 @@ export class AuthService {
   private getById = async (id: string, tx?: Transaction) => {
     const user = await (tx ?? db).query.userTable.findFirst({
       where: eq(userTable.id, id),
-      columns: { deletedAt: true },
+      columns: { id: true, userName: true, role: true, deletedAt: true, password: true },
     });
     return user;
   };
 
-  login = async (user: LoginUserDto) => {
+  private checkPassword = async (password: string, passwordToCompare: string) => {
+    return await Bcrypt.compare(password, passwordToCompare);
+  };
+
+  private revokeUserSessions = async (userId: string, tx: Transaction) => {
+    await tx.delete(userSessionTable).where(eq(userSessionTable.userId, userId));
+  };
+
+  private assertCanManageTarget = (actorId: string, actorRole: UserRole, target: { id: string; role: UserRole }) => {
+    if (actorId === target.id || !manageableRolesByRole[actorRole].includes(target.role)) {
+      throw CustomError.forbidden(errorMessages.auth.notAllowed);
+    }
+  };
+
+  login = async (user: LoginUserDto, userAgent?: string) => {
     const userDb = await this.getByUserName(user.userName);
 
-    const passwordToCompare = userDb?.password ?? 'XXX';
-    const passwordMatch = await Bcrypt.compare(user.password, passwordToCompare);
+    const passwordDb = userDb?.password ?? 'XXX';
+    const passwordMatch = await this.checkPassword(user.password, passwordDb);
     if (!userDb || !passwordMatch || userDb.deletedAt)
       throw CustomError.unauthorized(errorMessages.auth.loginInvalidCredentials);
 
-    const { password: _password, ...rest } = userDb;
+    const { password: _password, deletedAt: _deletedAt, ...rest } = userDb;
 
     const payload = { userName: user.userName, role: userDb.role };
 
     try {
       const accessToken = await Jwt.generateAccessToken<Payload>({ ...payload, id: userDb.id });
-      const refreshToken = await Jwt.generateRefreshToken<RefreshPayload>(payload);
 
-      await db.update(userTable).set({ refreshToken: refreshToken }).where(eq(userTable.id, userDb.id));
+      const sessionId = randomUUID();
+      const refreshToken = await Jwt.generateRefreshToken<RefreshPayload>({ id: userDb.id, sessionId: sessionId });
+
+      await db.insert(userSessionTable).values({
+        id: sessionId,
+        userId: userDb.id,
+        refreshTokenHash: hashToken(refreshToken),
+        userAgent: userAgent ? Array.from(userAgent).slice(0, 255).join('') : null,
+        expiresAt: new Date(Date.now() + envs.COOKIE_REFRESH_JWT_MAX_AGE),
+      });
 
       return {
         user: rest,
@@ -69,8 +133,11 @@ export class AuthService {
     }
   };
 
-  register = async (user: RegisterUserDto, createdBy: string | null) => {
-    if (await this.getByEmail(user.email)) throw CustomError.conflict(errorMessages.auth.emailExists);
+  register = async (user: RegisterUserDto, createdBy: string, createdByRole: UserRole) => {
+    if (!manageableRolesByRole[createdByRole].includes(user.role)) {
+      throw CustomError.forbidden(errorMessages.auth.notAllowed);
+    }
+    if (user.email && (await this.getByEmail(user.email))) throw CustomError.conflict(errorMessages.auth.emailExists);
     if (await this.getByUserName(user.userName)) throw CustomError.conflict(errorMessages.auth.userNameExists);
 
     const { password, ...rest } = user;
@@ -86,30 +153,90 @@ export class AuthService {
 
   checkAuth = async (userName: string) => {
     const userDb = await this.getByUserName(userName);
-    if (!userDb) throw CustomError.unauthorized(errorMessages.auth.userNotFound);
+    if (!userDb || userDb.deletedAt) throw CustomError.unauthorized(errorMessages.auth.userNotFound);
 
-    const { password: _password, ...user } = userDb;
+    const { password: _password, deletedAt: _deletedAt, ...user } = userDb;
 
     return user;
   };
 
+  updateUser = async (userId: string, userDto: UpdateUserDto, actorId: string, actorRole: UserRole) => {
+    const userDb = await this.getById(userId);
+    if (!userDb || userDb.deletedAt) throw CustomError.notFound(errorMessages.auth.userNotFound);
+    this.assertCanManageTarget(actorId, actorRole, userDb);
+
+    if (userDto.userName && userDto.userName !== userDb.userName) {
+      const userWithSameUserName = await this.getByUserName(userDto.userName);
+      if (userWithSameUserName && userWithSameUserName.id !== userId) {
+        throw CustomError.conflict(errorMessages.auth.userNameExists);
+      }
+    }
+
+    const shouldInvalidateRefreshToken = Boolean(userDto.userName && userDto.userName !== userDb.userName);
+
+    return await db.transaction(async (tx) => {
+      const [updatedUser] = await tx
+        .update(userTable)
+        .set({
+          ...userDto,
+          updatedBy: actorId,
+        })
+        .where(eq(userTable.id, userId))
+        .returning(createColumnReferences(columnsToSelect, userTable));
+
+      if (shouldInvalidateRefreshToken) {
+        await this.revokeUserSessions(userId, tx);
+      }
+
+      return updatedUser;
+    });
+  };
+
+  resetPassword = async (userId: string, userDto: ResetUserPasswordDto, actorId: string, actorRole: UserRole) => {
+    const userDb = await this.getById(userId);
+
+    const passwordDb = userDb?.password ?? 'XXX';
+    const passwordMatch = await this.checkPassword(userDto.password, passwordDb);
+
+    if (!userDb || userDb.deletedAt) throw CustomError.notFound(errorMessages.auth.userNotFound);
+    if (passwordMatch) {
+      throw CustomError.conflict(errorMessages.auth.samePassword);
+    }
+
+    this.assertCanManageTarget(actorId, actorRole, userDb);
+
+    const password = await Bcrypt.hash(userDto.password);
+    await db.transaction(async (tx) => {
+      await tx.update(userTable).set({ password, updatedBy: actorId }).where(eq(userTable.id, userId));
+      await this.revokeUserSessions(userId, tx);
+    });
+  };
+
   refresh = async (refreshToken: string) => {
-    const decoded = await Jwt.verifyRefreshToken<Payload>(refreshToken);
+    const decoded = await Jwt.verifyRefreshToken<RefreshPayload>(refreshToken);
     if (!decoded) throw CustomError.forbidden(errorMessages.auth.invalidJwt);
 
-    const userDb = await db.query.userTable.findFirst({
-      where: eq(userTable.userName, decoded.userName),
-      columns: { id: true, refreshToken: true, userName: true, role: true, deletedAt: true },
+    const userSessionDb = await db.query.userSessionTable.findFirst({
+      where: eq(userSessionTable.id, decoded.sessionId),
+      with: { user: { columns: { userName: true, role: true, deletedAt: true } } },
     });
 
-    if (!userDb || userDb.refreshToken !== refreshToken) throw CustomError.forbidden(errorMessages.auth.invalidJwt);
-    if (userDb.deletedAt) throw CustomError.forbidden(errorMessages.auth.userNotFound);
+    if (
+      !userSessionDb ||
+      userSessionDb.refreshTokenHash !== hashToken(refreshToken) ||
+      userSessionDb.expiresAt <= new Date()
+    ) {
+      throw CustomError.forbidden(errorMessages.auth.invalidJwt);
+    }
+    if (!userSessionDb.user || userSessionDb.user.deletedAt) {
+      throw CustomError.forbidden(errorMessages.auth.userNotFound);
+    }
 
     try {
       const accessToken = await Jwt.generateAccessToken<Payload>({
-        userName: userDb.userName,
-        role: userDb.role,
-        id: userDb.id,
+        id: userSessionDb.userId,
+        userName: userSessionDb.user.userName,
+        role: userSessionDb.user.role,
       });
       return accessToken;
     } catch (error) {
@@ -118,22 +245,36 @@ export class AuthService {
   };
 
   logout = async (refreshToken: string) => {
-    const decoded = await Jwt.verifyRefreshToken<Payload>(refreshToken);
+    const decoded = await Jwt.verifyRefreshToken<RefreshPayload>(refreshToken);
     if (!decoded) throw CustomError.forbidden(errorMessages.auth.invalidJwt);
 
-    const user = await this.getByUserName(decoded.userName);
-    if (!user) throw CustomError.forbidden(errorMessages.auth.invalidJwt);
+    const userSessionDb = await db.query.userSessionTable.findFirst({
+      where: eq(userSessionTable.id, decoded.sessionId),
+    });
 
-    await db.update(userTable).set({ refreshToken: null }).where(eq(userTable.userName, decoded.userName));
+    if (
+      !userSessionDb ||
+      userSessionDb.refreshTokenHash !== hashToken(refreshToken) ||
+      userSessionDb.expiresAt <= new Date()
+    ) {
+      throw CustomError.forbidden(errorMessages.auth.invalidJwt);
+    }
+
+    await db.delete(userSessionTable).where(eq(userSessionTable.id, decoded.sessionId));
+
     return true;
   };
 
-  softDelete = async (userId: string) => {
+  softDelete = async (userId: string, actorId: string, actorRole: UserRole) => {
     const user = await this.getById(userId);
 
     if (!user || user.deletedAt) throw CustomError.notFound(errorMessages.auth.userNotFound);
+    this.assertCanManageTarget(actorId, actorRole, user);
 
-    await db.update(userTable).set({ refreshToken: null, deletedAt: new Date() }).where(eq(userTable.id, userId));
+    await db.transaction(async (tx) => {
+      await tx.update(userTable).set({ deletedAt: new Date(), deletedBy: actorId }).where(eq(userTable.id, userId));
+      await this.revokeUserSessions(userId, tx);
+    });
     return true;
   };
 }

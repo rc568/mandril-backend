@@ -9,4 +9,4 @@ export interface CustomPayload {
 
 export type Payload = CustomPayload & JwtPayload;
 
-export type RefreshPayload = Omit<Payload, 'id'>;
+export type RefreshPayload = { id: string; sessionId: string } & JwtPayload;

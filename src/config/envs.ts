@@ -3,11 +3,15 @@ import { get } from 'env-var';
 import type { StringValue } from 'ms';
 
 const parseJwtDuration = (duration: string): number | StringValue => {
-  if (/^\d+$/.test(duration)) {
-    return Number.parseInt(duration);
+  const normalizedDuration = duration.trim();
+  if (/^\d+$/.test(normalizedDuration)) {
+    return Number.parseInt(normalizedDuration);
   }
-  return duration as StringValue;
+  return normalizedDuration as StringValue;
 };
+
+const jwtDuration = parseJwtDuration(get('JWT_DURATION').required().asString());
+const jwtRefreshDuration = parseJwtDuration(get('JWT_REFRESH_DURATION').required().asString());
 
 const envs = {
   STORAGE_BUCKET: get('STORAGE_BUCKET').asString(),
@@ -22,8 +26,11 @@ const envs = {
   NODE_ENV: get('NODE_ENV').required().asEnum(['production', 'development']),
   JWT_SECRET_KEY: get('JWT_SECRET_KEY').required().asString(),
   JWT_REFRESH_SECRET_KEY: get('JWT_REFRESH_SECRET_KEY').required().asString(),
-  JWT_DURATION: parseJwtDuration(get('JWT_DURATION').required().asString()),
-  JWT_REFRESH_DURATION: parseJwtDuration(get('JWT_REFRESH_DURATION').required().asString()),
+  BOOTSTRAP_SUPERADMIN_PASSWORD: get('BOOTSTRAP_SUPERADMIN_PASSWORD').asString(),
+  COOKIE_ACCESS_JWT_MAX_AGE: get('COOKIE_ACCESS_JWT_MAX_AGE').default('3600000').asInt(),
+  COOKIE_REFRESH_JWT_MAX_AGE: get('COOKIE_REFRESH_JWT_MAX_AGE').default('7200000').asInt(),
+  JWT_DURATION: jwtDuration,
+  JWT_REFRESH_DURATION: jwtRefreshDuration,
 };
 
 export default envs;

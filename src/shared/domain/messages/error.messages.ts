@@ -182,6 +182,9 @@ export const errorMessages = {
     missingToken: 'Token no fue proporcionado.',
     invalidJwt: 'Token inválido.',
     errorCreatingJwt: 'Error creando el token.',
+    samePassword: 'La contraseña no puede ser igual que la anterior.',
+    bootstrapSuperadminPasswordInvalid:
+      'La variable BOOTSTRAP_SUPERADMIN_PASSWORD debe cumplir la política de contraseña antes del primer inicio.',
   },
   common: {
     invalidIdType: 'ID no es válido.',
@@ -191,6 +194,7 @@ export const errorMessages = {
     bodyEmpty: 'Cuerpo de la petición no puede estar vacío.',
     invalidJson: 'Cuerpo de la petición debe contener un JSON válido.',
     invalidPhoneNumber: 'Ingrese un celular con código internacional, sin espacios ni guiones.',
+    tooManyTries: 'Demasiados intentos. Intente de nuevo más tarde.',
   },
   order: {
     notFound: 'No se encontró la venta.',
