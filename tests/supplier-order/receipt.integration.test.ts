@@ -117,7 +117,7 @@ describe('llegada y cierre de recepción', () => {
     expect(receipts[0].receivedAt.toISOString()).toBe('2026-09-20T15:00:00.000Z');
   });
 
-  it('la primera llegada bloquea edición, gastos y cancelación', async () => {
+  it('la primera llegada bloquea la compra y cancelación, pero deja gestionar gastos antes del inventario', async () => {
     const expenses = new SupplierOrderExpenseService();
     const expense = await expenses.create(
       orderId,
@@ -130,10 +130,10 @@ describe('llegada y cierre de recepción', () => {
       statusCode: 409,
     });
     await expect(purchases.cancel(orderId, userId)).rejects.toMatchObject({ statusCode: 409 });
-    await expect(expenses.update(orderId, expense.id, { amountUsd: '20.000000' }, userId)).rejects.toMatchObject({
-      statusCode: 409,
-    });
-    await expect(expenses.delete(orderId, expense.id, userId)).rejects.toMatchObject({ statusCode: 409 });
+    const updatedExpense = await expenses.update(orderId, expense.id, { amountUsd: '20.000000' }, userId);
+    expect(updatedExpense.amountUsd).toBe('20.000000');
+    const deletedExpense = await expenses.delete(orderId, expense.id, userId);
+    expect(deletedExpense.id).toBe(expense.id);
   });
 
   it('rechaza gastos sin equivalente en la moneda de compra antes de bloquearlos', async () => {
