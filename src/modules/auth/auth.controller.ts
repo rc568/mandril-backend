@@ -37,7 +37,8 @@ export class AuthController {
   };
 
   loginUser = async (req: Request, res: Response) => {
-    const { user, accessToken, refreshToken } = await this.authService.login(req.validatedBody);
+    const userAgent = req.get('user-agent');
+    const { user, accessToken, refreshToken } = await this.authService.login(req.validatedBody, userAgent);
 
     res.cookie('accessToken', accessToken, accessTokenOptions);
     res.cookie('refreshToken', refreshToken, refreshTokenOptions);

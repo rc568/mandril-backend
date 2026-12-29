@@ -97,7 +97,7 @@ export class AuthService {
     }
   };
 
-  login = async (user: LoginUserDto) => {
+  login = async (user: LoginUserDto, userAgent?: string) => {
     const userDb = await this.getByUserName(user.userName);
 
     const passwordDb = userDb?.password ?? 'XXX';
@@ -119,6 +119,7 @@ export class AuthService {
         id: sessionId,
         userId: userDb.id,
         refreshTokenHash: hashToken(refreshToken),
+        userAgent: userAgent ? Array.from(userAgent).slice(0, 255).join('') : null,
         expiresAt: new Date(Date.now() + envs.COOKIE_REFRESH_JWT_MAX_AGE),
       });
 

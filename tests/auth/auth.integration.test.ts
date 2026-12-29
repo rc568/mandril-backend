@@ -1,11 +1,12 @@
 import cookieParser from 'cookie-parser';
+import { eq } from 'drizzle-orm';
 import express, { type Request, type Response } from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AuthRouter } from '@/modules/auth';
 import { protectedRoute } from '@/shared/auth/auth-access';
 import { USER_ROLES } from '@/shared/auth/domain/auth.constants';
-import { db, userTable } from '@/shared/db';
+import { db, userSessionTable, userTable } from '@/shared/db';
 import { errorMessages } from '@/shared/domain';
 import { Bcrypt, Jwt } from '@/shared/libs';
 import { errorHandler } from '@/shared/middlewares';
@@ -324,6 +325,23 @@ describe('módulo auth', () => {
       .post('/auth/token/refresh')
       .set('Cookie', refreshTokenCookie as string)
       .expect(403);
+  });
+
+  it('guarda el user-agent de la sesión respetando el límite de 255 caracteres', async () => {
+    const employee = await createUser(USER_ROLES.EMPLOYEE);
+    const userAgent = 'A'.repeat(300);
+
+    await request(app)
+      .post('/auth/login')
+      .set('User-Agent', userAgent)
+      .send({ userName: employee.userName, password: 'InitialPass1' })
+      .expect(200);
+
+    const session = await db.query.userSessionTable.findFirst({
+      where: eq(userSessionTable.userId, employee.id),
+      columns: { userAgent: true },
+    });
+    expect(session?.userAgent).toBe(userAgent.slice(0, 255));
   });
 
   it('limita los fallos de login por IP y usuario, sin contar accesos válidos', async () => {
