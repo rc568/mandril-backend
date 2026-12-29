@@ -12,6 +12,7 @@ export const searchClientsQuery = (query: string) => {
       c.email,
       c.phone_number1 AS "phoneNumber1",
       c.phone_number2 AS "phoneNumber2",
+      c.whatsapp_username AS "whatsappUsername",
       bo.billing_name AS "billingName",
       bo.billing_receipt_type AS "billingReceiptType",
       bo.billing_document_number_type AS "billingDocumentNumberType",
@@ -25,6 +26,7 @@ export const searchClientsQuery = (query: string) => {
       OR c.contact_name ILIKE ${searchTerm}
       OR c.phone_number1 ILIKE ${searchTerm}
       OR c.phone_number2 ILIKE ${searchTerm}
+      OR c.whatsapp_username ILIKE ${searchTerm}
       OR bo.billing_name ILIKE ${searchTerm}
       OR bo.billing_document_number ILIKE ${searchTerm}
     ORDER BY

@@ -60,6 +60,7 @@ export const clientTable = pgTable(
     email: varchar({ length: 255 }),
     phoneNumber1: varchar({ length: 16 }),
     phoneNumber2: varchar({ length: 16 }),
+    whatsappUsername: varchar({ length: 35 }),
     ...updateAudit,
   },
   (t) => [

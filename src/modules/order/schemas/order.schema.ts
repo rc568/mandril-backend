@@ -1,5 +1,5 @@
 import { returnItemConditionSchema } from '@/modules/inventory';
-import { CLIENT_DOCUMENT_NUMBER_TYPE, errorMessages } from '@/shared/domain';
+import { CLIENT_DOCUMENT_NUMBER_TYPE, errorMessages, WHATSAPP_USERNAME_REGEX } from '@/shared/domain';
 import { z } from '@/shared/libs';
 import { isValueSerialSmall } from '@/shared/utils';
 import type { DistributiveOmit, DistributivePick } from '@/shared/utils/types-utils';
@@ -29,6 +29,12 @@ const clientSchema = z.object({
   email: z.email().max(255).optional(),
   phoneNumber1: phoneNumberSchema.optional(),
   phoneNumber2: phoneNumberSchema.optional(),
+  whatsappUsername: z
+    .string()
+    .trim()
+    .transform((val) => val.replace(/^@+/, ''))
+    .pipe(z.string().min(3).max(35).regex(WHATSAPP_USERNAME_REGEX, errorMessages.order.whatsappUsernameRegex))
+    .optional(),
   documentNumberType: z.enum(CLIENT_DOCUMENT_NUMBER_TYPE).optional(),
   documentNumber: baseStringType.max(25).toUpperCase().optional(),
 });

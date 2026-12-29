@@ -1,0 +1,1 @@
+ALTER TABLE "client" ADD COLUMN "whatsapp_username" varchar(35);

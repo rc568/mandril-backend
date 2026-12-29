@@ -243,6 +243,8 @@ export const errorMessages = {
     missingDocumentNumber: 'Debe indicar el número de documento.',
     missingBussinessName: 'Debe indicar la razón social.',
     cannotSetDocumentNumber: 'Esta opción no permite ingresar un número de documento.',
+    whatsappUsernameRegex:
+      'La longitud debe estar entre 3 y 35 caracteres. Se permite números, letras en minúscula, guión bajo y punto. Por lo menos debe tener una letra.',
   },
   billing: {
     notFound: 'No se encontró el comprobante correspondiente.',

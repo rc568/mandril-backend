@@ -29,6 +29,7 @@ interface ClientOutput {
   documentNumber: string | null;
   documentNumberType: ClientDocumentNumberType | null;
   phoneNumber1: string | null;
+  whatsappUsername: string | null;
 }
 
 export interface OrderOutput {

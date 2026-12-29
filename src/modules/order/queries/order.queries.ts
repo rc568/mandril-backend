@@ -128,7 +128,7 @@ export const searchOrdersQuery = (filters: SearchOrdersQuery) => {
       o.num_products as "numProducts",
       TO_CHAR(o.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "createdAt",
       u.user_name as "createdBy",
-      jsonb_build_object('id', c.id, 'email', c.email, 'phoneNumber1', c.phone_number1, 'contactName', c.contact_name, 'documentNumber', c.document_number, 'documentNumberType', c.document_number_type) AS client,
+      jsonb_build_object('id', c.id, 'email', c.email, 'phoneNumber1', c.phone_number1, 'whatsappUsername', c.whatsapp_username, 'contactName', c.contact_name, 'documentNumber', c.document_number, 'documentNumberType', c.document_number_type) AS client,
       COALESCE(bog.billing_orders, '[]'::json) AS billing,
       s.channel,
       po.products

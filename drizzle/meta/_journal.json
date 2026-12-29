@@ -204,6 +204,13 @@
       "when": 1798563113582,
       "tag": "0029_drop_user_refresh_token",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798577417799,
+      "tag": "0030_numerous_molecule_man",
+      "breakpoints": true
     }
   ]
 }
