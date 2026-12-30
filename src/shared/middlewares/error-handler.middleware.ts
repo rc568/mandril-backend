@@ -1,9 +1,18 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import envs from '@/config/envs';
-import { CustomError, errorCodes, errorMessages } from '@/shared/domain';
+import { CustomError, errorCodes, errorMessages, mapPostgresError } from '@/shared/domain';
 
 export const errorHandler = (error: Error, _req: Request, res: Response, _next: NextFunction) => {
+  const postgresError = mapPostgresError(error);
+  if (postgresError) {
+    return res.sendError({
+      message: postgresError.message,
+      statusCode: postgresError.statusCode,
+      code: postgresError.code,
+    });
+  }
+
   if (error instanceof SyntaxError) {
     if ('type' in error && error.type === 'entity.parse.failed') {
       return res.sendError({
