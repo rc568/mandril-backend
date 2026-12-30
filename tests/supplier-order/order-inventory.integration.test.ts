@@ -76,7 +76,14 @@ const patch = (id: string, body: Record<string, unknown>) =>
   request(app).patch(`/api/orders/${id}`).set('Cookie', cookie).send(body);
 const saleLine = (quantity = 3, variantId = variantIds[0]) => ({ variantId, type: 'SALE', quantity, price: 100 });
 const sale = (changes: Record<string, unknown> = {}) =>
-  post('', { type: 'SALE', salesChannelId, client: { contactName: 'Cliente' }, products: [saleLine()], ...changes });
+  post('', {
+    type: 'SALE',
+    status: 'PENDING',
+    salesChannelId,
+    client: { contactName: 'Cliente' },
+    products: [saleLine()],
+    ...changes,
+  });
 const returnOrder = (relatedOrderId: string, products: { variantId: number; quantity: number }[]) =>
   post('', {
     type: 'RETURN',

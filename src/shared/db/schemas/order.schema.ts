@@ -28,7 +28,7 @@ export const documentClientNumberTypeEnum = pgEnum('document_client_number_type'
 
 export const orderTable = pgTable('order', {
   id: uuid().defaultRandom().primaryKey(),
-  type: orderTypeEnum().notNull().default('SALE'),
+  type: orderTypeEnum().notNull(),
   relatedOrderId: uuid().references((): AnyPgColumn => orderTable.id),
   salesChannelId: smallint()
     .references(() => salesChannelTable.id)

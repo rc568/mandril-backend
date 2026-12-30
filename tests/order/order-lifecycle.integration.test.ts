@@ -99,9 +99,19 @@ const getMovements = (orderId: string) =>
   db.select().from(stockMovementTable).where(eq(stockMovementTable.orderId, orderId));
 
 describe('ciclo de venta, cambio y devolución', () => {
+  it('exige indicar el estado al crear una venta', async () => {
+    await post('', {
+      type: 'SALE',
+      salesChannelId,
+      client: { contactName: 'Cliente sin estado' },
+      products: [{ variantId: originalVariantId, type: 'SALE', quantity: 1, price: 100 }],
+    }).expect(400);
+  });
+
   it('borra el documento previo del cliente al actualizarlo a SIN DOCUMENTO', async () => {
     const saleResponse = await post('', {
       type: 'SALE',
+      status: 'PENDING',
       salesChannelId,
       client: {
         contactName: 'Cliente sin documento',
@@ -124,6 +134,7 @@ describe('ciclo de venta, cambio y devolución', () => {
   it('completa las órdenes en secuencia, actualiza saldos y conserva referencias y resumen neto', async () => {
     const saleResponse = await post('', {
       type: 'SALE',
+      status: 'PENDING',
       salesChannelId,
       client: { contactName: 'Cliente ciclo de vida' },
       products: [{ variantId: originalVariantId, type: 'SALE', quantity: 5, price: 100 }],
@@ -249,6 +260,7 @@ describe('ciclo de venta, cambio y devolución', () => {
   it('permite editar los productos de una devolución pendiente y conserva sus referencias', async () => {
     const saleResponse = await post('', {
       type: 'SALE',
+      status: 'PENDING',
       salesChannelId,
       client: { contactName: 'Cliente devolución editable' },
       products: [
@@ -294,6 +306,7 @@ describe('ciclo de venta, cambio y devolución', () => {
   it('permite editar productos de un cambio y conservar líneas de venta y devolución del mismo producto', async () => {
     const saleResponse = await post('', {
       type: 'SALE',
+      status: 'PENDING',
       salesChannelId,
       client: { contactName: 'Cliente cambio editable' },
       products: [

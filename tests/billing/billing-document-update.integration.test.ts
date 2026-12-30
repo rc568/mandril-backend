@@ -80,6 +80,7 @@ const postOrder = (path: string, body: Record<string, unknown> = {}) =>
 const createCompletedOrder = async () => {
   const order = await postOrder('', {
     type: 'SALE',
+    status: 'PENDING',
     salesChannelId,
     client: { contactName: 'Cliente de billing' },
     products: [{ variantId, type: 'SALE', quantity: 1, price: 100 }],

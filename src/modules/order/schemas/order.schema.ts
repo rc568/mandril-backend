@@ -45,7 +45,7 @@ const clientUpdateSchema = clientSchema.extend({
 
 const baseOrderSchema = z.object({
   salesChannelId: z.number().int().positive(),
-  status: z.enum(orderStatusWithoutCancelled).default('PENDING'),
+  status: z.enum(orderStatusWithoutCancelled),
   observation: baseStringType.optional(),
   products: z.array(orderProductSchema).nonempty(),
 });
