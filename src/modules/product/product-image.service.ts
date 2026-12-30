@@ -58,7 +58,7 @@ export class ProductImageService {
 
   private translateDatabaseError = (error: unknown): never => {
     const cause = error instanceof DrizzleQueryError ? error.cause : error;
-    if (cause instanceof DatabaseError && ['23505', '23514', '40001', '40P01'].includes(cause.code ?? '')) {
+    if (cause instanceof DatabaseError && ['23514', '40001', '40P01'].includes(cause.code ?? '')) {
       throw CustomError.conflict(errorMessages.product.imageConstraintConflict);
     }
     throw error;
