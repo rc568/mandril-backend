@@ -126,6 +126,13 @@ export const coldProductsQuery = ({ orderBy, limit, page }: ColdProducts) => {
                     product_variant pv
                     INNER JOIN product p ON pv.product_id = p.id
                     LEFT JOIN order_products op ON pv.id = op.product_variant_id
+                        AND EXISTS (
+                            SELECT 1
+                            FROM "order" o
+                            WHERE o.id = op.order_id
+                                AND o.status = 'COMPLETED'
+                                AND o.deleted_at IS NULL
+                        )
                     LEFT JOIN inventory_balance ib ON ib.product_variant_id = pv.id AND ib.bucket = 'AVAILABLE'
                 WHERE
                     op.order_id IS NULL
@@ -158,6 +165,13 @@ export const countColdProductsQuery = () => {
             FROM
                 product_variant pv
                 LEFT JOIN order_products op ON pv.id = op.product_variant_id
+                    AND EXISTS (
+                        SELECT 1
+                        FROM "order" o
+                        WHERE o.id = op.order_id
+                            AND o.status = 'COMPLETED'
+                            AND o.deleted_at IS NULL
+                    )
             WHERE
                 op.order_id IS NULL
                 AND pv.is_active = true
