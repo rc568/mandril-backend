@@ -1,6 +1,4 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm';
-import { DrizzleQueryError } from 'drizzle-orm/errors';
-import { DatabaseError } from 'pg';
 import type { CatalogService } from '@/modules/catalog';
 import type { CategoryService } from '@/modules/category';
 import type { SkuCounterService } from '@/modules/sku-counter';
@@ -234,19 +232,10 @@ export class ProductService {
 
     const newCode = await this.skuCounterService.create(VARIANT_PREFIX, tx);
 
-    let newVariantId: { id: number };
-    try {
-      [newVariantId] = await tx
-        .insert(productVariantTable)
-        .values({ ...productVariant, productId: productId, code: newCode, createdBy: userId })
-        .returning({ id: productVariantTable.id });
-    } catch (error) {
-      const cause = error instanceof DrizzleQueryError ? error.cause : error;
-      if (cause instanceof DatabaseError && cause.code === '23505' && cause.detail?.includes('(code)')) {
-        throw CustomError.conflict(errorMessages.product.codeExists(newCode));
-      }
-      throw error;
-    }
+    const [newVariantId] = await tx
+      .insert(productVariantTable)
+      .values({ ...productVariant, productId: productId, code: newCode, createdBy: userId })
+      .returning({ id: productVariantTable.id });
 
     if (attributes) {
       for (const attribute of attributes) {
@@ -435,53 +424,40 @@ export class ProductService {
   create = async (productDto: ProductCreateDto, userId: string) => {
     const { variants, attributesId, ...product } = productDto;
 
-    try {
-      const newProd = await db.transaction(async (tx) => {
-        const slugExists = await this.slugExists(product.slug, tx);
-        if (slugExists) throw CustomError.conflict(errorMessages.product.slugExists(product.slug));
+    const newProd = await db.transaction(async (tx) => {
+      const slugExists = await this.slugExists(product.slug, tx);
+      if (slugExists) throw CustomError.conflict(errorMessages.product.slugExists(product.slug));
 
-        await this.categoryService.getById(product.categoryId, tx);
-        await this.catalogService.getById(product.catalogId, tx);
+      await this.categoryService.getById(product.categoryId, tx);
+      await this.catalogService.getById(product.catalogId, tx);
 
-        const [{ id: newProductId }] = await tx
-          .insert(productTable)
-          .values({ ...product, createdBy: userId })
-          .returning({
-            id: productTable.id,
-          });
+      const [{ id: newProductId }] = await tx
+        .insert(productTable)
+        .values({ ...product, createdBy: userId })
+        .returning({
+          id: productTable.id,
+        });
 
-        if (attributesId && attributesId.length > 0) {
-          const productAttributes = attributesId.map((attr) => attr.attributeId);
-          await Promise.all(productAttributes.map((id) => this.variantAttributeService.getById(id)));
+      if (attributesId && attributesId.length > 0) {
+        const productAttributes = attributesId.map((attr) => attr.attributeId);
+        await Promise.all(productAttributes.map((id) => this.variantAttributeService.getById(id)));
 
-          const variantAttributesToInsert = productAttributes.map((id) => ({
-            productId: newProductId,
-            variantAttributeId: id,
-          }));
+        const variantAttributesToInsert = productAttributes.map((id) => ({
+          productId: newProductId,
+          variantAttributeId: id,
+        }));
 
-          await tx.insert(productToVariantAttributeTable).values(variantAttributesToInsert);
-        }
-
-        for (const variant of variants) {
-          await this.createVariant(newProductId, variant, userId, tx);
-        }
-
-        return await this.getByIdentifier(newProductId, tx);
-      });
-
-      return newProd;
-    } catch (error: unknown) {
-      if (error instanceof DrizzleQueryError) {
-        if (error.cause instanceof DatabaseError && error.cause.code === '23505') {
-          if (error.cause.detail?.includes('slug')) {
-            throw CustomError.conflict(errorMessages.product.slugExists(product.slug));
-          }
-          throw CustomError.conflict(errorMessages.product.uniqueConstraint);
-        }
+        await tx.insert(productToVariantAttributeTable).values(variantAttributesToInsert);
       }
 
-      throw error;
-    }
+      for (const variant of variants) {
+        await this.createVariant(newProductId, variant, userId, tx);
+      }
+
+      return await this.getByIdentifier(newProductId, tx);
+    });
+
+    return newProd;
   };
 
   update = async (productId: number, productUpdateDto: ProductUpdateDto, userId: string) => {
