@@ -89,6 +89,17 @@ const createCompletedOrder = async () => {
   return order.body.id as string;
 };
 
+const createPendingOrder = async () => {
+  const order = await postOrder('', {
+    type: 'SALE',
+    status: 'PENDING',
+    salesChannelId,
+    client: { contactName: 'Cliente de billing' },
+    products: [{ variantId, type: 'SALE', quantity: 1, price: 100 }],
+  }).expect(201);
+  return order.body.id as string;
+};
+
 const createPendingBilling = async (orderId: string) => {
   const response = await request(app)
     .post(`/api/orders/${orderId}/billing`)
@@ -106,6 +117,13 @@ const createPendingBilling = async (orderId: string) => {
 };
 
 describe('actualización del documento de billing', () => {
+  it('permite crear un comprobante para una orden pendiente', async () => {
+    const orderId = await createPendingOrder();
+    const billingId = await createPendingBilling(orderId);
+
+    expect(billingId).toEqual(expect.any(String));
+  });
+
   it('borra el número guardado al pasar a SIN DOCUMENTO y rechaza volver a enviar uno', async () => {
     const orderId = await createCompletedOrder();
     const billingId = await createPendingBilling(orderId);

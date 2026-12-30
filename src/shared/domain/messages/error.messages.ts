@@ -261,7 +261,7 @@ export const errorMessages = {
     invalidInvoiceCodeFormat: 'El código del comprobante no es válido',
     missingDocumentNumber: 'Debe indicar el número de documento.',
     missingReceiptCode: 'Debe indicar la serie y correlativo del comprobante.',
-    orderNotBillable: 'No es posible añadir comprobantes a esta orden pendiente o cancelada.',
+    orderNotBillable: 'No es posible añadir comprobantes a esta orden cancelada.',
     pendingBillingExists: 'No puede haber más de un comprobante pendiente para una misma orden.',
     receiptCodeOnPendingBilling: 'Ingrese la serie y correlativo una vez marcado como emitido el comprobante.',
   },
