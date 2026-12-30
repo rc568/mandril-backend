@@ -41,9 +41,19 @@ export const rankingProductsQuerySchema = z
   );
 
 export const coldProductsQuerySchema = z
-  .object({
-    orderBy: coldProductOrderBySchema,
-  })
+  .discriminatedUnion('view', [
+    z.object({ view: z.literal('historical') }),
+    z.object({
+      view: z.literal('annual'),
+      year: z.coerce.number().min(2020).max(2100),
+    }),
+    z.object({
+      view: z.literal('monthly'),
+      year: z.coerce.number().min(2020).max(2100),
+      month: z.coerce.number().min(1).max(12),
+    }),
+  ])
+  .and(z.object({ orderBy: coldProductOrderBySchema }))
   .and(statsPaginationQuerySchema);
 
 export const salesSummaryQuerySchema = z

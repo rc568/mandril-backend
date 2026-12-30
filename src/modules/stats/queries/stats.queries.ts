@@ -101,7 +101,7 @@ export const countRankingProductsQuery = ({ start, end }: DateRangeBase) => {
         `;
 };
 
-export const coldProductsQuery = ({ orderBy, limit, page }: ColdProducts) => {
+export const coldProductsQuery = ({ orderBy, limit, page, start, end }: ColdProducts) => {
   return sql`
         WITH
             variant_attribute AS (
@@ -132,6 +132,8 @@ export const coldProductsQuery = ({ orderBy, limit, page }: ColdProducts) => {
                             WHERE o.id = op.order_id
                                 AND o.status = 'COMPLETED'
                                 AND o.deleted_at IS NULL
+                                AND o.created_at >= ${start}
+                                AND o.created_at <= ${end}
                         )
                     LEFT JOIN inventory_balance ib ON ib.product_variant_id = pv.id AND ib.bucket = 'AVAILABLE'
                 WHERE
@@ -158,7 +160,7 @@ export const coldProductsQuery = ({ orderBy, limit, page }: ColdProducts) => {
         `;
 };
 
-export const countColdProductsQuery = () => {
+export const countColdProductsQuery = ({ start, end }: DateRangeBase) => {
   return sql`
             SELECT
                 COUNT(*) as "totalItems"
@@ -171,6 +173,8 @@ export const countColdProductsQuery = () => {
                         WHERE o.id = op.order_id
                             AND o.status = 'COMPLETED'
                             AND o.deleted_at IS NULL
+                            AND o.created_at >= ${start}
+                            AND o.created_at <= ${end}
                     )
             WHERE
                 op.order_id IS NULL

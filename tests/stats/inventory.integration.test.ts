@@ -58,7 +58,12 @@ describe('estadísticas de inventario', () => {
 
   it('muestra AVAILABLE en productos sin ventas y conserva la paginación', async () => {
     await createInventory();
-    const result = await new StatsService().coldProducts({ orderBy: 'name_asc', limit: 10, page: 1 });
+    const result = await new StatsService().coldProducts({
+      view: 'historical',
+      orderBy: 'name_asc',
+      limit: 10,
+      page: 1,
+    });
     expect(result._metadata?.pagination.totalItems).toBe(3);
     expect(result.coldProducts).toHaveLength(3);
     expect(result.coldProducts).toEqual(

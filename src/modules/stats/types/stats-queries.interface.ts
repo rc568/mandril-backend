@@ -10,7 +10,7 @@ export interface RankingProducts extends DateRangeBase, PaginationQueryBase {
   orderBy: RankingProductsOrderBy;
 }
 
-export interface ColdProducts extends PaginationQueryBase {
+export interface ColdProducts extends DateRangeBase, PaginationQueryBase {
   orderBy: ColdProductsOrderBy;
 }
 

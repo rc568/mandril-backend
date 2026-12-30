@@ -102,18 +102,24 @@ export class StatsService {
       ...this.normalizePagination(filters.page, filters.limit),
     };
 
-    const count = await db.execute(countColdProductsQuery());
+    const { startDate, endDate } = this.getBussinessRange(updateFilters);
+    const dateRange = { start: startDate, end: endDate };
+
+    const count = await db.execute(countColdProductsQuery(dateRange));
     const { totalItems } = count.rows[0] as { totalItems: string };
 
     const pagination = calculatePagination(parseInt(totalItems), updateFilters.page, updateFilters.limit);
     if (pagination.totalItems === 0) {
       return {
-        pagination,
-        data: [],
+        _metadata: {
+          pagination,
+          date: new Date(),
+        },
+        coldProducts: [],
       };
     }
 
-    const stats = await db.execute(coldProductsQuery(updateFilters));
+    const stats = await db.execute(coldProductsQuery({ ...updateFilters, ...dateRange }));
 
     return {
       _metadata: {

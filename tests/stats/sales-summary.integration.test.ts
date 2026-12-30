@@ -154,7 +154,7 @@ async function createOrderData() {
   });
   await insertLine(deleted.id, variants[0].id, 'SALE', '999.000000', '600.000000', 1);
 
-  return variants;
+  return { variants, insertOrder, insertLine };
 }
 
 describe('estadísticas de ventas', () => {
@@ -204,5 +204,45 @@ describe('estadísticas de ventas', () => {
       totalCost: '48.000000',
       totalProfit: '32.000000',
     });
+  });
+
+  it('filtra cold products por el periodo histórico, anual y mensual seleccionado', async () => {
+    const { variants, insertOrder, insertLine } = await createOrderData();
+    const novemberSale = await insertOrder({
+      type: 'SALE',
+      status: 'COMPLETED',
+      totalSale: '20.000000',
+      totalCost: '12.000000',
+      createdAt: '2026-11-04T12:00:00-05:00',
+    });
+    await insertLine(novemberSale.id, variants[1].id, 'SALE', '20.000000', '12.000000', 1);
+
+    const statsService = new StatsService();
+    const october = await statsService.coldProducts({
+      view: 'monthly',
+      year: 2026,
+      month: 10,
+      orderBy: 'name_asc',
+      page: 1,
+      limit: 10,
+    });
+    const year = await statsService.coldProducts({
+      view: 'annual',
+      year: 2026,
+      orderBy: 'name_asc',
+      page: 1,
+      limit: 10,
+    });
+    const historical = await statsService.coldProducts({
+      view: 'historical',
+      orderBy: 'name_asc',
+      page: 1,
+      limit: 10,
+    });
+
+    expect(october._metadata.pagination.totalItems).toBe(1);
+    expect(october.coldProducts).toMatchObject([expect.objectContaining({ code: '10102' })]);
+    expect(year._metadata.pagination.totalItems).toBe(0);
+    expect(historical._metadata.pagination.totalItems).toBe(0);
   });
 });
