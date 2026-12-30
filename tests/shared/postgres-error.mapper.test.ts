@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { mapPostgresError } from '@/shared/domain';
+
+describe('mapPostgresError', () => {
+  it('maps a known unique constraint to its specific conflict message', () => {
+    const error = Object.assign(new Error('duplicate'), {
+      code: '23505',
+      constraint: 'product_slug_unique',
+    });
+
+    expect(mapPostgresError(error)).toMatchObject({
+      statusCode: 409,
+      message: 'Ya existe un producto con ese slug.',
+    });
+  });
+
+  it('maps an unknown unique constraint to a generic conflict', () => {
+    const error = Object.assign(new Error('duplicate'), { code: '23505', constraint: 'unknown_unique' });
+
+    expect(mapPostgresError(error)).toMatchObject({
+      statusCode: 409,
+      message: 'Ya existe un registro con esos datos.',
+    });
+  });
+
+  it('reads a PostgreSQL error wrapped in a query error cause', () => {
+    const cause = Object.assign(new Error('duplicate'), { code: '23505', constraint: 'product_variant_code_unique' });
+    const queryError = Object.assign(new Error('query failed'), { cause });
+
+    expect(mapPostgresError(queryError)?.message).toBe('Ya existe una variante con ese código.');
+  });
+
+  it('does not translate other PostgreSQL codes', () => {
+    expect(mapPostgresError(Object.assign(new Error('fk'), { code: '23503' }))).toBeUndefined();
+    expect(mapPostgresError(new Error('unknown'))).toBeUndefined();
+  });
+});

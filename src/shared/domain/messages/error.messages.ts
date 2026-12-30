@@ -187,6 +187,7 @@ export const errorMessages = {
       'La variable BOOTSTRAP_SUPERADMIN_PASSWORD debe cumplir la política de contraseña antes del primer inicio.',
   },
   common: {
+    databaseUniqueViolation: 'Ya existe un registro con esos datos.',
     invalidIdType: 'ID no es válido.',
     slugFormat: 'El slug debe contener solo letras minúsculas, números y guiones.',
     validationError: 'Error de validación de datos.',
