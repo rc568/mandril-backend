@@ -1,4 +1,4 @@
-import { and, eq, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, eq, ne, or, sql } from 'drizzle-orm';
 import {
   clientTable,
   db,
@@ -12,7 +12,7 @@ import { CustomError, DEFAULT_LIMIT, DEFAULT_PAGE, errorMessages, PAGINATION_LIM
 import { calculatePagination, isOneOf } from '@/shared/utils';
 import { InventoryReturnService, InventorySaleService } from '../inventory';
 import type { ProductService } from '../product';
-import type { OrderProductDtoDetail } from './domain';
+import type { OrderProductDtoDetail, OrderType } from './domain';
 import { resumeOrdersQuery, searchOrdersQuery } from './queries/order.queries';
 import type {
   ClientUpdateDto,
@@ -105,13 +105,20 @@ export class OrderService {
     await tx.update(orderTable).set({ status: 'CANCELLED', updatedBy: userId }).where(eq(orderTable.id, orderId));
   };
 
-  private reconcileOrderInventory = async (
+  private reconcileOrderProducts = async (
+    orderDb: OrderOutput,
     orderId: string,
     currentOrderProducts: OrderProductOutput[],
     orderProductsDto: OrderProductDto[],
     userId: string,
     tx: Transaction,
   ) => {
+    let remainingQuantitiesMap: Map<number, RemainingQuantity> | undefined;
+    if (orderDb.type !== 'SALE') {
+      if (!orderDb.relatedOrderId) throw CustomError.conflict(errorMessages.order.missingRelatedOrder);
+      remainingQuantitiesMap = await this.getRemainingQuantitiesMapOrThrow(orderDb.relatedOrderId, tx);
+    }
+
     // Include removed variants before taking any new variant locks.
     const ids = [
       ...new Set([
@@ -120,36 +127,47 @@ export class OrderService {
       ]),
     ].sort((a, b) => a - b);
     for (const id of ids) await this.productService.getVariantByIdForUpdate(id, tx);
-    const details = await this.getProductsDtoDetail(orderProductsDto, undefined, tx);
+    const details = await this.getProductsDtoDetail(orderProductsDto, remainingQuantitiesMap, tx);
+    if (orderDb.type !== 'SALE') this.validateStockAndReturnFeasibility(details, remainingQuantitiesMap);
+
+    const getProductKey = (product: { variantId: number; type: 'SALE' | 'RETURN' }) =>
+      `${product.variantId}-${product.type}`;
+    const currentProductsByKey = new Map(currentOrderProducts.map((product) => [getProductKey(product), product]));
     for (const detail of details) {
-      const original = currentOrderProducts.find((product) => product.variantId === detail.variantId);
-      if (original) detail.purchasePrice = original.purchasePrice;
+      const original = currentProductsByKey.get(getProductKey(detail));
+      if (original && detail.type === 'SALE') detail.purchasePrice = original.purchasePrice;
     }
-    await new InventorySaleService().setReservation(
-      orderId,
-      details.map((product) => ({
-        productVariantId: product.variantId,
-        quantity: product.quantity,
-      })),
-      userId,
-      tx,
-    );
-    const keptIds = details.map((product) => product.variantId);
-    await tx
-      .delete(orderProductTable)
-      .where(and(eq(orderProductTable.orderId, orderId), notInArray(orderProductTable.productVariantId, keptIds)));
+
+    if (orderDb.type === 'SALE') {
+      await new InventorySaleService().setReservation(
+        orderId,
+        details.map((product) => ({
+          productVariantId: product.variantId,
+          quantity: product.quantity,
+        })),
+        userId,
+        tx,
+      );
+    }
+
+    const keptKeys = new Set(details.map(getProductKey));
+    const removedProducts = currentOrderProducts.filter((product) => !keptKeys.has(getProductKey(product)));
+    for (const product of removedProducts) {
+      await tx.delete(orderProductTable).where(eq(orderProductTable.id, product.id));
+    }
+
     for (const product of details) {
-      const original = currentOrderProducts.find((item) => item.variantId === product.variantId);
+      const original = currentProductsByKey.get(getProductKey(product));
       const values = { price: product.price, purchasePrice: product.purchasePrice, quantity: product.quantity };
       if (original) {
         await tx.update(orderProductTable).set(values).where(eq(orderProductTable.id, original.id));
       } else {
         await tx
           .insert(orderProductTable)
-          .values({ ...values, orderId, productVariantId: product.variantId, type: 'SALE' });
+          .values({ ...values, orderId, productVariantId: product.variantId, type: product.type });
       }
     }
-    return calculateOrderTotals(details);
+    return calculateOrderTotals(details, orderDb.type);
   };
 
   private validateStockAndReturnFeasibility = (
@@ -174,6 +192,22 @@ export class OrderService {
         }
       }
     });
+  };
+
+  private validateOrderProductsType = (orderType: OrderType, orderProductsDto: OrderProductDto[]) => {
+    const productTypes = new Set(orderProductsDto.map((product) => product.type));
+
+    if (orderType === 'SALE' && (productTypes.size !== 1 || !productTypes.has('SALE'))) {
+      throw CustomError.badRequest(errorMessages.order.invalidProductsTypeForSaleOrder);
+    }
+
+    if (orderType === 'RETURN' && (productTypes.size !== 1 || !productTypes.has('RETURN'))) {
+      throw CustomError.badRequest(errorMessages.order.invalidProductsTypeForReturnOrder);
+    }
+
+    if (orderType === 'EXCHANGE' && (!productTypes.has('SALE') || !productTypes.has('RETURN'))) {
+      throw CustomError.badRequest(errorMessages.order.invalidProductsTypeForExchangeOrder);
+    }
   };
 
   private getRemainingQuantitiesMapOrThrow = async (orderId: string, tx: Transaction) => {
@@ -401,10 +435,6 @@ export class OrderService {
       }
 
       if (orderDb.type !== 'SALE') {
-        if (productsDto) {
-          throw CustomError.badRequest(errorMessages.order.cannotModifyProductsInNotSaleOrder);
-        }
-
         if (generalInfoOrderDto.status) {
           throw CustomError.badRequest(errorMessages.order.cannotModifyStatusOnNotSaleOrder);
         }
@@ -420,13 +450,9 @@ export class OrderService {
       if (generalPayload) Object.assign(orderPayload, generalPayload);
 
       if (productsDto && productsDto.length > 0) {
-        const typeProductsDtoSet = new Set(productsDto.map((p) => p.type));
-
-        if (!typeProductsDtoSet.has('SALE') || typeProductsDtoSet.size > 1) {
-          throw CustomError.badRequest(errorMessages.order.invalidProductsTypeForSaleOrder);
-        }
-
-        const updateOrderTotals = await this.reconcileOrderInventory(
+        this.validateOrderProductsType(orderDb.type, productsDto);
+        const updateOrderTotals = await this.reconcileOrderProducts(
+          orderDb,
           orderId,
           orderDb.products,
           productsDto,
@@ -489,11 +515,13 @@ export class OrderService {
         const items =
           dto.items && dto.items.length > 0
             ? dto.items
-            : orderDb.products.map((p) => ({
-                orderProductId: p.id,
-                condition: 'AVAILABLE' as const,
-                quantity: p.quantity,
-              }));
+            : orderDb.products
+                .filter((p) => p.type === 'RETURN')
+                .map((p) => ({
+                  orderProductId: p.id,
+                  condition: 'AVAILABLE' as const,
+                  quantity: p.quantity,
+                }));
 
         const remaining = await this.getRemainingQuantitiesMapOrThrow(orderDb.relatedOrderId, tx);
         for (const product of orderDb.products.filter((product) => product.type === 'RETURN')) {

@@ -245,4 +245,99 @@ describe('ciclo de venta, cambio y devolución', () => {
       totalProfit: '80.000000',
     });
   });
+
+  it('permite editar los productos de una devolución pendiente y conserva sus referencias', async () => {
+    const saleResponse = await post('', {
+      type: 'SALE',
+      salesChannelId,
+      client: { contactName: 'Cliente devolución editable' },
+      products: [
+        { variantId: originalVariantId, type: 'SALE', quantity: 3, price: 100 },
+        { variantId: exchangeVariantId, type: 'SALE', quantity: 2, price: 100 },
+      ],
+    }).expect(201);
+    const saleId = saleResponse.body.id as string;
+    await post(`/${saleId}/complete`).expect(200);
+
+    const returnResponse = await post('', {
+      type: 'RETURN',
+      relatedOrderId: saleId,
+      salesChannelId,
+      fullReturn: false,
+      products: [{ variantId: originalVariantId, type: 'RETURN', quantity: 1 }],
+    }).expect(201);
+    const returnId = returnResponse.body.id as string;
+
+    await patch(`/${returnId}`, {
+      products: [{ variantId: exchangeVariantId, type: 'RETURN', quantity: 3 }],
+    }).expect(409);
+
+    const updatedReturn = await patch(`/${returnId}`, {
+      products: [{ variantId: exchangeVariantId, type: 'RETURN', quantity: 1 }],
+    }).expect(200);
+    expect(updatedReturn.body.products).toEqual([
+      expect.objectContaining({
+        variantId: exchangeVariantId,
+        type: 'RETURN',
+        quantity: 1,
+        price: '100.000000',
+        purchasePrice: '60.000000',
+      }),
+    ]);
+    expect(updatedReturn.body).toMatchObject({ totalSale: '100.000000', totalCost: '60.000000', numProducts: 1 });
+
+    await post(`/${returnId}/complete`).expect(200);
+    expect(await getBalance(originalVariantId)).toBe(7);
+    expect(await getBalance(exchangeVariantId)).toBe(9);
+  });
+
+  it('permite editar productos de un cambio y conservar líneas de venta y devolución del mismo producto', async () => {
+    const saleResponse = await post('', {
+      type: 'SALE',
+      salesChannelId,
+      client: { contactName: 'Cliente cambio editable' },
+      products: [
+        { variantId: originalVariantId, type: 'SALE', quantity: 5, price: 100 },
+        { variantId: exchangeVariantId, type: 'SALE', quantity: 5, price: 100 },
+      ],
+    }).expect(201);
+    const saleId = saleResponse.body.id as string;
+    await post(`/${saleId}/complete`).expect(200);
+
+    const exchangeResponse = await post('', {
+      type: 'EXCHANGE',
+      relatedOrderId: saleId,
+      salesChannelId,
+      products: [
+        { variantId: originalVariantId, type: 'RETURN', quantity: 1 },
+        { variantId: exchangeVariantId, type: 'SALE', quantity: 2, price: 100 },
+      ],
+    }).expect(201);
+    const exchangeId = exchangeResponse.body.id as string;
+
+    await patch(`/${exchangeId}`, {
+      products: [{ variantId: originalVariantId, type: 'RETURN', quantity: 2 }],
+    }).expect(400);
+
+    const updatedExchange = await patch(`/${exchangeId}`, {
+      products: [
+        { variantId: originalVariantId, type: 'RETURN', quantity: 2 },
+        { variantId: exchangeVariantId, type: 'SALE', quantity: 2, price: 100 },
+        { variantId: originalVariantId, type: 'SALE', quantity: 1, price: 100 },
+      ],
+    }).expect(200);
+    expect(updatedExchange.body.products).toHaveLength(3);
+    expect(updatedExchange.body.products).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ variantId: originalVariantId, type: 'RETURN', quantity: 2 }),
+        expect.objectContaining({ variantId: originalVariantId, type: 'SALE', quantity: 1 }),
+        expect.objectContaining({ variantId: exchangeVariantId, type: 'SALE', quantity: 2 }),
+      ]),
+    );
+    expect(updatedExchange.body).toMatchObject({ totalSale: '100.000000', totalCost: '60.000000', numProducts: 1 });
+
+    await post(`/${exchangeId}/complete`).expect(200);
+    expect(await getBalance(originalVariantId)).toBe(6);
+    expect(await getBalance(exchangeVariantId)).toBe(3);
+  });
 });

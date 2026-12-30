@@ -205,7 +205,6 @@ export const errorMessages = {
     cannotSetStatusOfCancelledOrder: 'No se puede cambiar el estado de una orden cancelada.',
     cannotSetStatusOfCompletedOrder: 'No se puede cambiar el estado de una orden completada.',
     cannotModifyExistingInvoice: 'No se puede modificar los datos de facturación existentes.',
-    cannotModifyProductsInNotSaleOrder: 'No se puede modificar los productos de una orden de cambio o devolución.',
     cannotReferenceNotCompletedSaleExchangeOrder:
       'La orden a la cual se hace referencia no esta completada o no es una orden de venta ni de cambio.',
     missingProductsOnOrderReference: 'La orden de venta a la cual se hace referencia no tiene productos.',

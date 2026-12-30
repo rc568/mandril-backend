@@ -17,7 +17,7 @@ export const orderValidation = (params: OrderValidation) => {
 
   if (params.isUpdate) {
     if (products && products.length > 0) {
-      const uniqueProducts = new Set(products.map((p) => p.variantId));
+      const uniqueProducts = new Set(products.map((p) => `${p.variantId}-${p.type}`));
       if (uniqueProducts.size !== products.length) {
         params.ctx.issues.push({
           code: 'custom',
