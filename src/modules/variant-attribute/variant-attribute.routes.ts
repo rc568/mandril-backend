@@ -1,7 +1,12 @@
 import { Router } from 'express';
 import { adminEmployeeAccess, protectedRoute } from '@/shared/auth/auth-access';
 import { validateRequest } from '@/shared/middlewares';
-import { generateParamsSchema, paramsIdSchema, smallSerialIdSchema } from '@/shared/validators';
+import {
+  createPaginationQuerySchema,
+  generateParamsSchema,
+  paramsIdSchema,
+  smallSerialIdSchema,
+} from '@/shared/validators';
 import { createVariantAttributeSchema, updateVariantAttributeSchema } from './schemas/variant-attribute.schema';
 import {
   createVariantAttributeValueSchema,
@@ -22,7 +27,12 @@ export class VariantAttributeRouter {
     const variantAttributeValueService = new VariantAttributeValueService();
     const variantAttributeValueController = new VariantAttributeValueController(variantAttributeValueService);
 
-    router.get('/', protectedRoute, variantAttributeController.getAttributes);
+    router.get(
+      '/',
+      protectedRoute,
+      validateRequest({ query: createPaginationQuerySchema() }),
+      variantAttributeController.getAttributes,
+    );
     router.get(
       '/:id',
       protectedRoute,
@@ -51,7 +61,7 @@ export class VariantAttributeRouter {
     router.get(
       '/:id/values',
       protectedRoute,
-      validateRequest({ params: paramsIdSchema }),
+      validateRequest({ params: paramsIdSchema, query: createPaginationQuerySchema() }),
       variantAttributeValueController.getAllVariantAttributes,
     );
     router.post(

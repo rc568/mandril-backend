@@ -5,8 +5,8 @@ import type { CatalogService } from './catalog.service';
 export class CatalogController {
   constructor(private readonly catalogService: CatalogService) {}
 
-  getCatalogs = async (_req: Request, res: Response) => {
-    const catalogs = await this.catalogService.getAll();
+  getCatalogs = async (req: Request, res: Response) => {
+    const catalogs = await this.catalogService.getAll(req.validatedQuery);
     res.sendSuccess({ data: catalogs });
   };
 

@@ -1,7 +1,9 @@
 import { errorMessages } from '@/shared/domain';
 import { z } from '@/shared/libs';
 import { isValidSlug, isValueSerialSmall } from '@/shared/utils';
-import { baseStringType, booleanStringQuery } from '@/shared/validators';
+import { baseStringType, booleanStringQuery, createPaginationQuerySchema } from '@/shared/validators';
+
+export const getCategoriesQuerySchema = createPaginationQuerySchema();
 
 export const createCategorySchema = z.object({
   name: baseStringType.max(50),
@@ -16,4 +18,5 @@ export const deleteCategoryQuerySchema = z.object({
 });
 
 export type CategoryDto = z.infer<typeof createCategorySchema>;
+export type GetCategoriesQuery = z.infer<typeof getCategoriesQuerySchema>;
 export type CategoryUpdateDto = Partial<CategoryDto>;

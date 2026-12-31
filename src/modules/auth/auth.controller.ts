@@ -9,7 +9,7 @@ export class AuthController {
 
   getUsers = async (req: Request, res: Response) => {
     requireAuth(req);
-    const users = await this.authService.getUsers(req.user.role);
+    const users = await this.authService.getUsers(req.user.role, req.validatedQuery);
     return res.sendSuccess({ data: users });
   };
 

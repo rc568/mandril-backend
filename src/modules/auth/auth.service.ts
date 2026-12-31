@@ -1,15 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNull } from 'drizzle-orm';
 import envs from '@/config/envs';
 import { USER_ROLES } from '@/shared/auth/domain/auth.constants';
 import type { UserRole } from '@/shared/auth/domain/auth.types';
 import type { Payload, RefreshPayload } from '@/shared/auth/types';
 import { db, type Transaction } from '@/shared/db';
 import { userSessionTable, userTable } from '@/shared/db/schemas';
-import { CustomError, errorMessages } from '@/shared/domain';
+import { CustomError, DEFAULT_LIMIT, DEFAULT_PAGE, errorMessages } from '@/shared/domain';
 import { Bcrypt, hashToken, Jwt } from '@/shared/libs';
-import { createColumnReferences } from '@/shared/utils';
-import type { LoginUserDto, RegisterUserDto, ResetUserPasswordDto, UpdateUserDto } from './auth.validator';
+import { calculatePagination, createColumnReferences } from '@/shared/utils';
+import type {
+  GetUsersQuery,
+  LoginUserDto,
+  RegisterUserDto,
+  ResetUserPasswordDto,
+  UpdateUserDto,
+} from './auth.validator';
 import { USER_PASSWORD_REGEX } from './domain';
 
 const columnsToSelect = {
@@ -28,15 +34,27 @@ const manageableRolesByRole: Record<UserRole, UserRole[]> = {
 };
 
 export class AuthService {
-  getUsers = async (actorRole: UserRole) => {
+  getUsers = async (
+    actorRole: UserRole,
+    { page = DEFAULT_PAGE, limit = DEFAULT_LIMIT }: Partial<GetUsersQuery> = {},
+  ) => {
     const roles = manageableRolesByRole[actorRole];
-    if (roles.length === 0) return [];
+    const emptyPagination = calculatePagination(0, page, limit);
+    if (roles.length === 0) return { pagination: emptyPagination, users: [] };
 
-    return await db.query.userTable.findMany({
-      where: and(isNull(userTable.deletedAt), inArray(userTable.role, roles)),
+    const conditions = and(isNull(userTable.deletedAt), inArray(userTable.role, roles));
+    const [total] = await db.select({ count: count() }).from(userTable).where(conditions);
+    const pagination = calculatePagination(total.count, page, limit);
+    if (pagination.totalItems === 0) return { pagination, users: [] };
+
+    const users = await db.query.userTable.findMany({
+      where: conditions,
       columns: columnsToSelect,
       orderBy: [asc(userTable.name), asc(userTable.id)],
+      limit,
+      offset: (page - 1) * limit,
     });
+    return { pagination, users };
   };
 
   bootstrapSuperadmin = async () => {

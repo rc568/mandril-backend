@@ -7,7 +7,7 @@ export class VariantAttributeValueController {
 
   getAllVariantAttributes = async (req: Request, res: Response) => {
     const { id } = req.validatedParams;
-    const attributes = await this.variantAttributeService.getAllById(id);
+    const attributes = await this.variantAttributeService.getAllById(id, req.validatedQuery);
     res.sendSuccess({ data: attributes });
   };
 

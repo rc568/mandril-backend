@@ -5,8 +5,8 @@ import type { VariantAttributeService } from './variant-attribute.service';
 export class VariantAttributeController {
   constructor(private readonly variantAttributeService: VariantAttributeService) {}
 
-  getAttributes = async (_req: Request, res: Response) => {
-    const attributes = await this.variantAttributeService.getAll();
+  getAttributes = async (req: Request, res: Response) => {
+    const attributes = await this.variantAttributeService.getAll(req.validatedQuery);
     res.sendSuccess({ data: attributes });
   };
 

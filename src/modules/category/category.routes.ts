@@ -4,7 +4,12 @@ import { validateRequest } from '@/shared/middlewares';
 import { paramsIdSchema } from '@/shared/validators';
 import { CategoryController } from './category.controller';
 import { CategoryService } from './category.service';
-import { createCategorySchema, deleteCategoryQuerySchema, updateCategorySchema } from './schemas/category.schema';
+import {
+  createCategorySchema,
+  deleteCategoryQuerySchema,
+  getCategoriesQuerySchema,
+  updateCategorySchema,
+} from './schemas/category.schema';
 
 export class CategoryRouter {
   static create() {
@@ -12,7 +17,7 @@ export class CategoryRouter {
     const categoryService = new CategoryService();
     const categoryController = new CategoryController(categoryService);
 
-    router.get('/', categoryController.getCategories);
+    router.get('/', validateRequest({ query: getCategoriesQuerySchema }), categoryController.getCategories);
     router.get('/:id', validateRequest({ params: paramsIdSchema }), categoryController.getCategoryById);
     router.post(
       '/',

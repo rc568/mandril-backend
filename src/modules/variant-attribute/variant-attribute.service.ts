@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { asc, count, eq } from 'drizzle-orm';
 import {
   db,
   productVariantToValueTable,
@@ -6,8 +6,8 @@ import {
   variantAttributeTable,
   variantAttributeValueTable,
 } from '@/shared/db';
-import { CustomError, errorMessages } from '@/shared/domain';
-import { createColumnReferences } from '@/shared/utils';
+import { CustomError, DEFAULT_LIMIT, DEFAULT_PAGE, errorMessages, type PaginationQueryBase } from '@/shared/domain';
+import { calculatePagination, createColumnReferences } from '@/shared/utils';
 import { findAttributeById } from './domain/variant-attribute.repository';
 import type { VariantAttributeDto, VariantAttributeUpdateDto } from './schemas/variant-attribute.schema';
 
@@ -27,10 +27,18 @@ export class VariantAttributeService {
     return !!attribute;
   };
 
-  getAll = async () => {
-    return await db.query.variantAttributeTable.findMany({
+  getAll = async ({ page = DEFAULT_PAGE, limit = DEFAULT_LIMIT }: Partial<PaginationQueryBase> = {}) => {
+    const [total] = await db.select({ count: count() }).from(variantAttributeTable);
+    const pagination = calculatePagination(total.count, page, limit);
+    if (pagination.totalItems === 0) return { pagination, attributes: [] };
+
+    const attributes = await db.query.variantAttributeTable.findMany({
       columns: columnsToSelectBool,
+      orderBy: [asc(variantAttributeTable.name), asc(variantAttributeTable.id)],
+      limit,
+      offset: (page - 1) * limit,
     });
+    return { pagination, attributes };
   };
 
   getById = async (id: number, tx?: Transaction) => {

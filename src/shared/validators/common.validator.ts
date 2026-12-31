@@ -1,6 +1,6 @@
 import type { ZodObject, ZodType } from 'zod';
 import { z } from '@/shared/libs';
-import { errorMessages, PHONE_NUMBER_REGEX } from '../domain';
+import { DEFAULT_LIMIT, DEFAULT_PAGE, errorMessages, PAGINATION_LIMITS, PHONE_NUMBER_REGEX } from '../domain';
 import { isValueSerialSmall } from '../utils';
 
 export const smallSerialIdSchema = z
@@ -30,6 +30,22 @@ export const paginationQuerySchema = z.object({
   page: integerString.optional(),
   limit: integerString.optional(),
 });
+
+export const createPaginationQuerySchema = (
+  options: { limitOptions?: readonly number[]; defaultLimit?: number } = {},
+) => {
+  const limitOptions = options.limitOptions ?? PAGINATION_LIMITS;
+  const defaultLimit = options.defaultLimit ?? DEFAULT_LIMIT;
+
+  return z.object({
+    page: z.coerce.number().int().min(1).default(DEFAULT_PAGE),
+    limit: z.coerce
+      .number()
+      .int()
+      .refine((limit) => limitOptions.includes(limit))
+      .catch(defaultLimit),
+  });
+};
 
 export const infiniteScrollQuerySchema = z.object({
   offset: integerString.optional(),

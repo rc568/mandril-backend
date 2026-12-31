@@ -5,8 +5,8 @@ import type { CategoryService } from './category.service';
 export class CategoryController {
   constructor(private readonly categoryService: CategoryService) {}
 
-  getCategories = async (_req: Request, res: Response) => {
-    const categories = await this.categoryService.getAll();
+  getCategories = async (req: Request, res: Response) => {
+    const categories = await this.categoryService.getAll(req.validatedQuery);
     res.sendSuccess({ data: categories });
   };
 

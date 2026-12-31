@@ -1,7 +1,7 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, count, eq } from 'drizzle-orm';
 import { db, productVariantToValueTable, type Transaction, variantAttributeValueTable } from '@/shared/db';
-import { CustomError, errorMessages } from '@/shared/domain';
-import { createColumnReferences } from '@/shared/utils';
+import { CustomError, DEFAULT_LIMIT, DEFAULT_PAGE, errorMessages, type PaginationQueryBase } from '@/shared/domain';
+import { calculatePagination, createColumnReferences } from '@/shared/utils';
 import { findAttributeById } from './domain/variant-attribute.repository';
 import type {
   VariantAttributeValueDto,
@@ -40,17 +40,30 @@ export class VariantAttributeValueService {
     return !!value;
   };
 
-  getAllById = async (attributeId: number) => {
+  getAllById = async (
+    attributeId: number,
+    { page = DEFAULT_PAGE, limit = DEFAULT_LIMIT }: Partial<PaginationQueryBase> = {},
+  ) => {
     const attribute = await findAttributeById(attributeId);
     if (!attribute) throw CustomError.notFound(errorMessages.variantAttribue.notFound);
 
-    const values = await db.query.variantAttributeValueTable.findMany({
-      where: eq(variantAttributeValueTable.variantAttributeId, attributeId),
-      columns: columnsToSelect,
-    });
+    const condition = eq(variantAttributeValueTable.variantAttributeId, attributeId);
+    const [total] = await db.select({ count: count() }).from(variantAttributeValueTable).where(condition);
+    const pagination = calculatePagination(total.count, page, limit);
+    const values =
+      pagination.totalItems === 0
+        ? []
+        : await db.query.variantAttributeValueTable.findMany({
+            where: condition,
+            columns: columnsToSelect,
+            orderBy: [asc(variantAttributeValueTable.value), asc(variantAttributeValueTable.id)],
+            limit,
+            offset: (page - 1) * limit,
+          });
 
     return {
       attribute: attribute,
+      pagination,
       values: values,
     };
   };

@@ -1,7 +1,9 @@
 import { errorMessages } from '@/shared/domain';
 import { z } from '@/shared/libs';
-import { baseStringType } from '@/shared/validators';
+import { baseStringType, createPaginationQuerySchema } from '@/shared/validators';
 import { USER_PASSWORD_REGEX, USER_ROLES_ARRAY, USERNAME_REGEX } from './domain';
+
+export const getUsersQuerySchema = createPaginationQuerySchema();
 
 export const registerUserSchema = z.object({
   name: baseStringType.min(2).max(100),
@@ -23,3 +25,4 @@ export type RegisterUserDto = z.infer<typeof registerUserSchema>;
 export type LoginUserDto = z.infer<typeof loginUserSchema>;
 export type UpdateUserDto = z.infer<typeof updateUserSchema>;
 export type ResetUserPasswordDto = z.infer<typeof resetUserPasswordSchema>;
+export type GetUsersQuery = z.infer<typeof getUsersQuerySchema>;

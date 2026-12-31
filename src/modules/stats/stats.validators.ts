@@ -1,7 +1,7 @@
 import { z } from '@/shared/libs';
+import { createPaginationQuerySchema } from '@/shared/validators';
 import {
   COLD_PRODUCTS_ORDER_BY_OPTIONS,
-  DEFAULT_PAGE,
   PAGINATION_LIMITS,
   PAGINATION_SIZE,
   RANKING_PRODUCTS_ORDER_BY_OPTIONS,
@@ -9,13 +9,9 @@ import {
 
 const rankingProductsOrderBySchema = z.enum(RANKING_PRODUCTS_ORDER_BY_OPTIONS).default('revenue_desc');
 const coldProductOrderBySchema = z.enum(COLD_PRODUCTS_ORDER_BY_OPTIONS).default('name_asc');
-const statsPaginationQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(DEFAULT_PAGE),
-  limit: z.coerce
-    .number()
-    .int()
-    .refine((limit) => (PAGINATION_LIMITS as readonly number[]).includes(limit))
-    .catch(PAGINATION_SIZE),
+const statsPaginationQuerySchema = createPaginationQuerySchema({
+  limitOptions: PAGINATION_LIMITS,
+  defaultLimit: PAGINATION_SIZE,
 });
 
 export const rankingProductsQuerySchema = z

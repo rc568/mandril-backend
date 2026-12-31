@@ -1,8 +1,8 @@
-import { and, count, eq, isNull } from 'drizzle-orm';
+import { and, asc, count, eq, isNull } from 'drizzle-orm';
 import { categoryTable, db, productTable, type Transaction } from '@/shared/db';
-import { CustomError, errorCodes, errorMessages } from '@/shared/domain';
-import { createColumnReferences } from '@/shared/utils';
-import type { CategoryDto, CategoryUpdateDto } from './schemas/category.schema';
+import { CustomError, DEFAULT_LIMIT, DEFAULT_PAGE, errorCodes, errorMessages } from '@/shared/domain';
+import { calculatePagination, createColumnReferences } from '@/shared/utils';
+import type { CategoryDto, CategoryUpdateDto, GetCategoriesQuery } from './schemas/category.schema';
 
 const columnsToSelect = {
   id: true,
@@ -19,10 +19,18 @@ export class CategoryService {
 
     return !!category;
   };
-  getAll = async () => {
-    return await db.query.categoryTable.findMany({
+  getAll = async ({ page = DEFAULT_PAGE, limit = DEFAULT_LIMIT }: Partial<GetCategoriesQuery> = {}) => {
+    const [total] = await db.select({ count: count() }).from(categoryTable);
+    const pagination = calculatePagination(total.count, page, limit);
+    if (pagination.totalItems === 0) return { pagination, categories: [] };
+
+    const categories = await db.query.categoryTable.findMany({
       columns: columnsToSelect,
+      orderBy: [asc(categoryTable.name), asc(categoryTable.id)],
+      limit,
+      offset: (page - 1) * limit,
     });
+    return { pagination, categories };
   };
 
   getById = async (id: number, tx?: Transaction) => {

@@ -1,8 +1,8 @@
-import { and, count, eq, isNull } from 'drizzle-orm';
+import { and, asc, count, eq, isNull } from 'drizzle-orm';
 import { catalogTable, db, productTable, type Transaction } from '@/shared/db';
-import { CustomError, errorCodes, errorMessages } from '@/shared/domain';
-import { createColumnReferences } from '@/shared/utils';
-import type { CatalogDto, CatalogUpdateDto } from './schemas/catalog.schema';
+import { CustomError, DEFAULT_LIMIT, DEFAULT_PAGE, errorCodes, errorMessages } from '@/shared/domain';
+import { calculatePagination, createColumnReferences } from '@/shared/utils';
+import type { CatalogDto, CatalogUpdateDto, GetCatalogsQuery } from './schemas/catalog.schema';
 
 const columnsToSelect = {
   id: true,
@@ -19,10 +19,18 @@ export class CatalogService {
     return !!catalog;
   };
 
-  getAll = async () => {
-    return await db.query.catalogTable.findMany({
+  getAll = async ({ page = DEFAULT_PAGE, limit = DEFAULT_LIMIT }: Partial<GetCatalogsQuery> = {}) => {
+    const [total] = await db.select({ count: count() }).from(catalogTable);
+    const pagination = calculatePagination(total.count, page, limit);
+    if (pagination.totalItems === 0) return { pagination, catalogs: [] };
+
+    const catalogs = await db.query.catalogTable.findMany({
       columns: columnsToSelect,
+      orderBy: [asc(catalogTable.name), asc(catalogTable.id)],
+      limit,
+      offset: (page - 1) * limit,
     });
+    return { pagination, catalogs };
   };
 
   getById = async (id: number, tx?: Transaction) => {

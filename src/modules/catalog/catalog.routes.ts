@@ -4,7 +4,12 @@ import { validateRequest } from '@/shared/middlewares';
 import { paramsIdSchema } from '@/shared/validators';
 import { CatalogController } from './catalog.controller';
 import { CatalogService } from './catalog.service';
-import { createCatalogSchema, deleteCatalogQuerySchema, updateCatalogSchema } from './schemas/catalog.schema';
+import {
+  createCatalogSchema,
+  deleteCatalogQuerySchema,
+  getCatalogsQuerySchema,
+  updateCatalogSchema,
+} from './schemas/catalog.schema';
 
 export class CatalogRouter {
   static create() {
@@ -12,7 +17,7 @@ export class CatalogRouter {
     const catalogService = new CatalogService();
     const catalogController = new CatalogController(catalogService);
 
-    router.get('/', catalogController.getCatalogs);
+    router.get('/', validateRequest({ query: getCatalogsQuerySchema }), catalogController.getCatalogs);
     router.get('/:id', validateRequest({ params: paramsIdSchema }), catalogController.getCatalogById);
     router.post(
       '/',
