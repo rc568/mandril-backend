@@ -159,28 +159,37 @@ describe('módulo auth', () => {
       .expect(200);
 
     const superadminList = await request(app)
-      .get('/auth/users')
+      .get('/auth/users?page=1&limit=24')
       .set('Cookie', await accessCookie(superadmin))
       .expect(200);
-    expect(superadminList.body).toHaveLength(3);
-    expect(superadminList.body).toEqual(
+    expect(superadminList.body.pagination).toMatchObject({
+      page: 1,
+      pageSize: 24,
+      totalItems: 3,
+      totalPages: 1,
+      nextPage: null,
+      prevPage: null,
+    });
+    expect(superadminList.body.users).toHaveLength(3);
+    expect(superadminList.body.users).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ id: admin.id, role: USER_ROLES.ADMIN }),
         expect.objectContaining({ id: peerAdmin.id, role: USER_ROLES.ADMIN }),
         expect.objectContaining({ id: employee.id, role: USER_ROLES.EMPLOYEE }),
       ]),
     );
-    expect(superadminList.body.map((user: { id: string }) => user.id)).not.toContain(superadmin.id);
-    expect(superadminList.body.map((user: { id: string }) => user.id)).not.toContain(deletedEmployee.id);
-    expect(superadminList.body[0]).not.toHaveProperty('password');
-    expect(superadminList.body[0]).not.toHaveProperty('refreshToken');
+    expect(superadminList.body.users.map((user: { id: string }) => user.id)).not.toContain(superadmin.id);
+    expect(superadminList.body.users.map((user: { id: string }) => user.id)).not.toContain(deletedEmployee.id);
+    expect(superadminList.body.users[0]).not.toHaveProperty('password');
+    expect(superadminList.body.users[0]).not.toHaveProperty('refreshToken');
 
     const adminList = await request(app)
       .get('/auth/users')
       .set('Cookie', await accessCookie(admin))
       .expect(200);
-    expect(adminList.body).toHaveLength(1);
-    expect(adminList.body[0]).toMatchObject({ id: employee.id, role: USER_ROLES.EMPLOYEE });
+    expect(adminList.body.pagination.totalItems).toBe(1);
+    expect(adminList.body.users).toHaveLength(1);
+    expect(adminList.body.users[0]).toMatchObject({ id: employee.id, role: USER_ROLES.EMPLOYEE });
 
     await request(app)
       .get('/auth/users')
