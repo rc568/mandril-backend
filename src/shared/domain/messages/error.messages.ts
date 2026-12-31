@@ -128,8 +128,10 @@ export const errorMessages = {
     invalidOfferDates: 'La fecha de fin de la oferta debe ser posterior a la fecha de inicio.',
     notFoundBySlug: 'Producto con ese slug no existe.',
     notFoundById: 'Producto con ese id no existe.',
-    slugExists: (slug: string) => `Ya existe un producto con el slug "${slug}".`,
-    codeExists: (code: string) => `Ya existe una variante con el código "${code}".`,
+    slugExists: (slug?: string) =>
+      slug ? `Ya existe un producto con el slug "${slug}".` : 'Ya existe un producto con ese slug.',
+    codeExists: (code?: string) =>
+      code ? `Ya existe una variante con el código "${code}".` : 'Ya existe una variante con ese código.',
     uniqueConstraint: 'Una restricción de unicidad fue violada al crear el producto.',
     noVariantData: 'No se proporcionaron datos de variante.',
     invalidVariant: 'Variante no pertenece al producto.',

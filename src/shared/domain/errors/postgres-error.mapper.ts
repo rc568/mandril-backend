@@ -4,8 +4,8 @@ import { CustomError } from './custom.error';
 type PostgresErrorDetails = { code: string; constraint?: string };
 
 const constraintErrors: Record<string, { code: string; statusCode: number; message: string }> = {
-  product_slug_unique: { code: '23505', statusCode: 409, message: 'Ya existe un producto con ese slug.' },
-  product_variant_code_unique: { code: '23505', statusCode: 409, message: 'Ya existe una variante con ese código.' },
+  product_slug_unique: { code: '23505', statusCode: 409, message: errorMessages.product.slugExists() },
+  product_variant_code_unique: { code: '23505', statusCode: 409, message: errorMessages.product.codeExists() },
   inventory_balance_pk: { code: '23505', statusCode: 409, message: errorMessages.common.databaseUniqueViolation },
   stock_movement_receipt_item_bucket_idx: {
     code: '23505',
