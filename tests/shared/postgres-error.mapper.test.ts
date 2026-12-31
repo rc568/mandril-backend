@@ -14,13 +14,10 @@ describe('mapPostgresError', () => {
     });
   });
 
-  it('maps an unknown unique constraint to a generic conflict', () => {
+  it('leaves unknown constraints unmapped', () => {
     const error = Object.assign(new Error('duplicate'), { code: '23505', constraint: 'unknown_unique' });
 
-    expect(mapPostgresError(error)).toMatchObject({
-      statusCode: 409,
-      message: 'Ya existe un registro con esos datos.',
-    });
+    expect(mapPostgresError(error)).toBeUndefined();
   });
 
   it('reads a PostgreSQL error wrapped in a query error cause', () => {
@@ -31,7 +28,25 @@ describe('mapPostgresError', () => {
   });
 
   it('does not translate other PostgreSQL codes', () => {
-    expect(mapPostgresError(Object.assign(new Error('fk'), { code: '23503' }))).toBeUndefined();
+    expect(
+      mapPostgresError(
+        Object.assign(new Error('fk'), {
+          code: '23503',
+          constraint: 'inventory_balance_product_variant_id_product_variant_id_fk',
+        }),
+      ),
+    ).toMatchObject({ statusCode: 409 });
+    expect(
+      mapPostgresError(
+        Object.assign(new Error('check'), {
+          code: '23514',
+          constraint: 'inventory_balance_quantity_check',
+        }),
+      ),
+    ).toMatchObject({ statusCode: 400 });
+    expect(
+      mapPostgresError(Object.assign(new Error('fk'), { code: '23503', constraint: 'unknown_fk' })),
+    ).toBeUndefined();
     expect(mapPostgresError(new Error('unknown'))).toBeUndefined();
   });
 });

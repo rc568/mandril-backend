@@ -188,6 +188,8 @@ export const errorMessages = {
   },
   common: {
     databaseUniqueViolation: 'Ya existe un registro con esos datos.',
+    databaseReferenceViolation: 'No se puede guardar porque una referencia relacionada ya no está disponible.',
+    databaseConstraintViolation: 'Los datos enviados no cumplen una restricción requerida.',
     invalidIdType: 'ID no es válido.',
     slugFormat: 'El slug debe contener solo letras minúsculas, números y guiones.',
     validationError: 'Error de validación de datos.',
