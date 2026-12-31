@@ -1,3 +1,4 @@
+import { USER_ROLES } from '@/shared/auth/domain/auth.constants';
 import { errorMessages } from '@/shared/domain';
 import { z } from '@/shared/libs';
 import { baseStringType, createPaginationQuerySchema } from '@/shared/validators';
@@ -17,7 +18,10 @@ export const loginUserSchema = registerUserSchema
   .pick({ userName: true, password: true })
   .extend({ password: z.string() });
 
-export const updateUserSchema = registerUserSchema.pick({ name: true, lastName: true, userName: true }).partial();
+export const updateUserSchema = registerUserSchema
+  .pick({ name: true, lastName: true, userName: true })
+  .extend({ role: z.enum([USER_ROLES.ADMIN, USER_ROLES.EMPLOYEE]).optional() })
+  .partial();
 
 export const resetUserPasswordSchema = registerUserSchema.pick({ password: true });
 

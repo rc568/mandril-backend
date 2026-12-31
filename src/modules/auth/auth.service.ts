@@ -179,20 +179,36 @@ export class AuthService {
   };
 
   updateUser = async (userId: string, userDto: UpdateUserDto, actorId: string, actorRole: UserRole) => {
-    const userDb = await this.getById(userId);
-    if (!userDb || userDb.deletedAt) throw CustomError.notFound(errorMessages.auth.userNotFound);
-    this.assertCanManageTarget(actorId, actorRole, userDb);
-
-    if (userDto.userName && userDto.userName !== userDb.userName) {
-      const userWithSameUserName = await this.getByUserName(userDto.userName);
-      if (userWithSameUserName && userWithSameUserName.id !== userId) {
-        throw CustomError.conflict(errorMessages.auth.userNameExists);
-      }
-    }
-
-    const shouldInvalidateRefreshToken = Boolean(userDto.userName && userDto.userName !== userDb.userName);
-
     return await db.transaction(async (tx) => {
+      const [userDb] = await tx
+        .select({
+          id: userTable.id,
+          userName: userTable.userName,
+          role: userTable.role,
+          deletedAt: userTable.deletedAt,
+        })
+        .from(userTable)
+        .where(eq(userTable.id, userId))
+        .for('update');
+
+      if (!userDb || userDb.deletedAt) throw CustomError.notFound(errorMessages.auth.userNotFound);
+      this.assertCanManageTarget(actorId, actorRole, userDb);
+
+      if (userDto.role && userDto.role !== userDb.role) {
+        this.assertCanManageTarget(actorId, actorRole, { ...userDb, role: userDto.role });
+      }
+
+      if (userDto.userName && userDto.userName !== userDb.userName) {
+        const userWithSameUserName = await this.getByUserName(userDto.userName, tx);
+        if (userWithSameUserName && userWithSameUserName.id !== userId) {
+          throw CustomError.conflict(errorMessages.auth.userNameExists);
+        }
+      }
+
+      const shouldInvalidateRefreshToken = Boolean(
+        (userDto.userName && userDto.userName !== userDb.userName) || (userDto.role && userDto.role !== userDb.role),
+      );
+
       const [updatedUser] = await tx
         .update(userTable)
         .set({

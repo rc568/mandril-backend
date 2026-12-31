@@ -146,6 +146,74 @@ describe('módulo auth', () => {
       .expect(200);
   });
 
+  it('permite cambiar entre admin y employee según jerarquía y revoca los refresh tokens', async () => {
+    const superadmin = await createUser(USER_ROLES.SUPERADMIN);
+    const admin = await createUser(USER_ROLES.ADMIN, superadmin.id);
+    const employee = await createUser(USER_ROLES.EMPLOYEE, admin.id);
+    const superadminCookie = await accessCookie(superadmin);
+    const adminCookie = await accessCookie(admin);
+
+    const employeeLogin = await request(app)
+      .post('/auth/login')
+      .send({ userName: employee.userName, password: 'InitialPass1' })
+      .expect(200);
+    const employeeAccessCookie = cookieFrom(employeeLogin, 'accessToken');
+    const employeeRefreshCookie = cookieFrom(employeeLogin, 'refreshToken');
+    expect(employeeAccessCookie).toBeDefined();
+    expect(employeeRefreshCookie).toBeDefined();
+
+    await request(app)
+      .patch(`/auth/${employee.id}`)
+      .set('Cookie', adminCookie)
+      .send({ role: USER_ROLES.ADMIN })
+      .expect(403);
+    await request(app)
+      .patch(`/auth/${employee.id}`)
+      .set('Cookie', superadminCookie)
+      .send({ role: USER_ROLES.SUPERADMIN })
+      .expect(400);
+
+    const promoted = await request(app)
+      .patch(`/auth/${employee.id}`)
+      .set('Cookie', superadminCookie)
+      .send({ role: USER_ROLES.ADMIN })
+      .expect(200);
+    expect(promoted.body.role).toBe(USER_ROLES.ADMIN);
+    await request(app)
+      .post('/auth/token/refresh')
+      .set('Cookie', employeeRefreshCookie as string)
+      .expect(403);
+    await request(app)
+      .get('/auth/users')
+      .set('Cookie', employeeAccessCookie as string)
+      .expect(403);
+
+    const promotedLogin = await request(app)
+      .post('/auth/login')
+      .send({ userName: employee.userName, password: 'InitialPass1' })
+      .expect(200);
+    expect(promotedLogin.body.role).toBe(USER_ROLES.ADMIN);
+    const promotedAccessCookie = cookieFrom(promotedLogin, 'accessToken');
+    const promotedRefreshCookie = cookieFrom(promotedLogin, 'refreshToken');
+    expect(promotedAccessCookie).toBeDefined();
+    expect(promotedRefreshCookie).toBeDefined();
+
+    const demoted = await request(app)
+      .patch(`/auth/${employee.id}`)
+      .set('Cookie', superadminCookie)
+      .send({ role: USER_ROLES.EMPLOYEE })
+      .expect(200);
+    expect(demoted.body.role).toBe(USER_ROLES.EMPLOYEE);
+    await request(app)
+      .post('/auth/token/refresh')
+      .set('Cookie', promotedRefreshCookie as string)
+      .expect(403);
+    await request(app)
+      .get('/auth/users')
+      .set('Cookie', promotedAccessCookie as string)
+      .expect(200);
+  });
+
   it('lista solo usuarios gestionables y omite usuarios borrados', async () => {
     const superadmin = await createUser(USER_ROLES.SUPERADMIN);
     const admin = await createUser(USER_ROLES.ADMIN, superadmin.id);
